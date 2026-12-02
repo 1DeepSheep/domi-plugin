@@ -3064,3 +3064,25 @@ test('person meeting archive verifies the actual owner, registered notes and has
     fs.writeFileSync(process.env.DOMI_CONFIG_PATH, config);
   }
 });
+
+test('workspace generation uses the workspace settings and keeps a missing acknowledgement uncertain', async () => {
+  const client = await workspaceListClient();
+  let calls = 0;
+  client.api = async (route, { method, data }) => {
+    calls++;
+    assert.equal(method, 'POST');
+    assert.equal(route, '/file-app/v4/tasks/trans-sum');
+    assert.equal(data.file_id, 'synthetic-recording');
+    assert.equal(data.language, 'zh-0');
+    assert.equal(data.force_reload, false);
+    assert.equal(data.ppc_status, 1);
+    assert.equal(data.summary_ai_model, 'auto');
+    assert.ok(Number.isSafeInteger(data.post_id));
+    assert.equal('template_id' in data, false);
+    return { status: 200, body: { status: 0, data: {} } };
+  };
+  await assert.rejects(client.generateFile('synthetic-recording'), { code: 'PLAUD_GENERATION_UNCONFIRMED' });
+  assert.equal(calls, 1);
+  client.api = async () => ({ status: 200, body: { status: -1800311 } });
+  await assert.rejects(client.getFileDetail('synthetic-recording'), { code: 'PLAUD_RECORDING_NOT_FOUND', retryable: false });
+});

@@ -658,6 +658,8 @@ async function syncPending(count, outDir, timeoutSec, pollSec, options = {}) {
   const initial = loadState();
   const local = Object.values(initial.records)
     .filter(record => record.fileId && !String(record.fileId).startsWith('local:') && GENERATION_STAGES.has(record.stage)
+      && record.errorCode !== 'PLAUD_RECORDING_NOT_FOUND'
+      && !(record.errorCode === 'PLAUD_TRANSCRIPT_READ_FAILED' && /Get file detail failed: HTTP 200; API status -1800311$/.test(record.error || ''))
       && (!readOnly || (!hasKnownGenerationRejection(record)
         && !['PLAUD_GENERATION_REJECTED', 'PLAUD_GENERATION_NOT_SUBMITTED', 'PLAUD_TRANSCRIPT_INVALID',
           'PLAUD_AUTH_REQUIRED', 'PLAUD_ACCESS_DENIED'].includes(record.errorCode)))

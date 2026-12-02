@@ -1883,6 +1883,11 @@ class PlaudClient {
     const endpoint = workspace ? '/file-app/v4/files/detail/' : '/file/detail/';
     const res = await this.api(endpoint + encodeURIComponent(fileId), options);
     if (res.status !== 200 || !res.body || res.body.status !== 0) {
+      if (workspace && res.status === 200 && String(res.body?.status) === '-1800311') {
+        throw plaudError('PLAUD_RECORDING_NOT_FOUND', '当前 PLAUD 工作区找不到这条录音（业务码 -1800311）。', {
+          httpStatus: 200, apiStatus: -1800311, retryable: false,
+        });
+      }
       throw plaudApiError('Get file detail failed', res);
     }
     const detail = res.body.data;
@@ -1923,45 +1928,42 @@ class PlaudClient {
 
   async generateFile(
     fileId,
-    options = {
-      template: 'REASONING-NOTE',
-      language: 'zh-0',
-      diarization: true,
-      llm: 'gpt-5.5',
-      timezone: 9,
-      reload: false,
-      templateType: 'system',
-      supportMultiSummary: true,
-    }
+    options = {}
   ) {
-    const payload = {
-      is_reload: options.reload ? 1 : 0,
-      summ_type: options.template || 'REASONING-NOTE',
-      summ_type_type: options.templateType || 'system',
-      info: JSON.stringify({
-        language: options.language || 'zh-0',
-        timezone: options.timezone ?? 9,
-        diarization: options.diarization === false ? 0 : 1,
-        llm: options.llm || 'gpt-5.5',
-      }),
+    const workspace = this.recordingListPath === WORKSPACE_RECORDING_LIST;
+    const language = options.language || 'zh-0';
+    const model = options.llm || (workspace ? 'auto' : 'gpt-5.5');
+    const diarization = options.diarization !== false;
+    const template = options.template || (workspace ? null : 'REASONING-NOTE');
+    const templateType = template ? options.templateType || 'system' : null;
+    const timezone = options.timezone ?? 9;
+    // The workspace uses server-selected templates and models for Smart Generate.
+    // post_id identifies this submission. Only an explicit user action can submit.
+    const payload = workspace ? {
+      file_id: fileId, post_id: Date.now(), ppc_status: 1, force_reload: Boolean(options.reload),
+      language, summary_language: 'auto', summary_ai_model: model, summary_verbosity: 'medium',
+      ...(!diarization ? { diarization: 0 } : {}),
+      ...(template ? { template_id: template, template_type: templateType } : {}),
+    } : {
+      is_reload: options.reload ? 1 : 0, summ_type: template, summ_type_type: templateType,
+      info: JSON.stringify({ language, timezone, diarization: diarization ? 1 : 0, llm: model }),
       support_mul_summ: options.supportMultiSummary !== false,
     };
-    const res = await this.api(`/ai/transsumm/${fileId}`, {
+    const res = await this.api(workspace ? '/file-app/v4/tasks/trans-sum' : `/ai/transsumm/${fileId}`, {
       method: 'POST',
       data: payload,
     });
     if (res.status !== 200 || !res.body || res.body.status !== 0) {
       throw plaudApiError('Generate file failed', res);
     }
+    const taskId = res.body?.data?.task_id;
+    if (workspace && !(typeof taskId === 'string' && taskId.trim() || Number.isSafeInteger(taskId) && taskId > 0)) {
+      throw plaudError('PLAUD_GENERATION_UNCONFIRMED', '转写请求已发送，PLAUD 尚未返回任务编号。将回读文字稿。');
+    }
     const state = loadState();
     state.generated[fileId] = {
       updatedAt: new Date().toISOString(),
-      template: payload.summ_type,
-      templateType: payload.summ_type_type,
-      language: JSON.parse(payload.info).language,
-      diarization: JSON.parse(payload.info).diarization === 1,
-      model: JSON.parse(payload.info).llm,
-      timezone: JSON.parse(payload.info).timezone,
+      template, templateType, language, diarization, model, timezone, ...(workspace ? { taskId } : {}),
     };
     saveState(state);
     return { fileId, payload, apiStatus: res.body.status };
