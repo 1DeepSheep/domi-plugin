@@ -4,7 +4,18 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { attachmentArchiveName } = require("./attachment-names.cjs");
 
-const digest = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+const { lockArchive } = require("./archive-lock.cjs");
+
+function digest(file, noFollow = false) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (noFollow ? fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK : 0));
+  try {
+    const hash = crypto.createHash("sha256");
+    const buffer = Buffer.allocUnsafe(256 * 1024);
+    let length;
+    while ((length = fs.readSync(fd, buffer, 0, buffer.length)) > 0) hash.update(buffer.subarray(0, length));
+    return hash.digest("hex");
+  } finally { fs.closeSync(fd); }
+}
 const inside = (root, target) => {
   const relative = path.relative(root, target);
   return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
@@ -27,19 +38,29 @@ function importProjectAttachment(repository, input) {
   const targetRoot = path.join(projectRoot, "原始材料");
   fs.mkdirSync(targetRoot, { recursive: true });
   if (!inside(libraryRoot, fs.realpathSync(targetRoot))) throw new Error("附件目录越过资料库边界。");
+  const release = lockArchive(targetRoot, true);
+  try { return importUnderLock(repository, input, project, source, targetRoot, name); }
+  finally { release(); }
+}
+
+function importUnderLock(repository, input, project, source, targetRoot, name) {
   const sha256 = digest(source);
-  let target = path.join(targetRoot, name);
-  const assertTarget = () => {
-    if (fs.existsSync(target) && (!fs.lstatSync(target).isFile() || fs.lstatSync(target).isSymbolicLink())) {
-      throw new Error("附件目标不是普通文件。");
+  const { size } = fs.statSync(source);
+  const requestedPath = path.join(targetRoot, name);
+  const requested = fs.lstatSync(requestedPath, { throwIfNoEntry: false });
+  if (requested && !requested.isFile()) throw new Error("附件目标不是普通文件。");
+  let target = requestedPath;
+  if (!requested || requested.size !== size || digest(requestedPath, true) !== sha256) {
+    const candidates = fs.readdirSync(targetRoot, { withFileTypes: true })
+      .filter(entry => entry.isFile() && !entry.name.startsWith(".") && entry.name !== name)
+      .map(entry => path.join(targetRoot, entry.name)).sort();
+    const existing = candidates.find(file => fs.lstatSync(file).size === size && digest(file, true) === sha256);
+    if (existing) target = existing;
+    else if (requested) {
+      const extension = path.extname(name);
+      target = path.join(targetRoot, `${path.basename(name, extension)}-${sha256.slice(0, 12)}${extension}`);
+      if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error("附件版本路径冲突，未覆盖已有文件。");
     }
-  };
-  assertTarget();
-  if (fs.existsSync(target) && digest(target) !== sha256) {
-    const extension = path.extname(name);
-    target = path.join(targetRoot, `${path.basename(name, extension)}-${sha256.slice(0, 12)}${extension}`);
-    assertTarget();
-    if (fs.existsSync(target) && digest(target) !== sha256) throw new Error("附件版本路径冲突，未覆盖已有文件。");
   }
   let copied = false;
   const temporary = path.join(targetRoot, `.attachment-${crypto.randomUUID()}.tmp`);
@@ -60,11 +81,11 @@ function importProjectAttachment(repository, input) {
       fs.linkSync(temporary, target);
       copied = true;
     }
-    if (digest(target) !== sha256) throw new Error("附件回读校验失败。");
+    if (digest(target, true) !== sha256 || digest(source) !== sha256) throw new Error("附件回读校验失败。");
     const id = existing?.id || `doc_${crypto.createHash("sha256").update(`project:${project.id}:${target}`).digest("hex").slice(0, 16)}`;
     const kind = String(input.kind || "原始材料");
     const suppliedTitle = String(input.title || "");
-    const title = !suppliedTitle || suppliedTitle === path.basename(source) ? name : suppliedTitle;
+    const title = !suppliedTitle || suppliedTitle === path.basename(source) ? (copied ? name : path.basename(target)) : suppliedTitle;
     if (!existing) repository.database.prepare(
       "INSERT INTO documents (id,owner_type,owner_id,kind,title,path,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)"
     ).run(id, "project", project.id, kind, title, target, Date.now(), Date.now());

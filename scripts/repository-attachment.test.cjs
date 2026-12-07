@@ -80,6 +80,8 @@ test("authoritative original names override storage guesses and normalized impor
   assert.equal(fs.readFileSync(first.document.path, "utf8"), "version-one");
   assert.equal(fs.readFileSync(second.document.path, "utf8"), "version-two");
   const numeric = "1790000000000-9-真实产品编号.pdf";
+  assert.equal(repository.createDocument({ ...input, originalName: numeric }).document.id, second.document.id);
+  fs.writeFileSync(source, "distinct-product");
   const result = repository.createDocument({ ...input, originalName: numeric });
   assert.equal(path.basename(result.document.path), numeric);
   assert.equal(repository.createDocument({ ...input, originalName: numeric }).action, "unchanged");
@@ -96,4 +98,26 @@ test("attachment directories, symlinks and archived paths do not justify strippi
   const result = repository.createDocument({ ownerType: "project", ownerId: id, sourceFile: link });
   assert.equal(path.basename(result.document.path), path.basename(outside));
   assert.equal(repository.createDocument({ ownerType: "project", ownerId: id, sourceFile: result.document.path }).document.id, result.document.id);
+});
+
+test("renamed copies from chat and repeated archive jobs share the original path and document id", t => {
+  const { repository, id, root, source } = fixture(t);
+  const originals = path.join(path.dirname(repository.getProject(id).documentPath), "原始材料");
+  fs.mkdirSync(originals, { recursive: true });
+  const archived = path.join(originals, "Original.pdf");
+  fs.copyFileSync(source, archived);
+  const input = { ownerType: "project", ownerId: id, sourceFile: source, kind: "BP" };
+  const first = repository.createDocument(input);
+  assert.equal(first.document.path, archived);
+  assert.equal(first.document.title, "Original.pdf");
+  const second = repository.createDocument({ ...input, originalName: "Original (2).pdf" });
+  assert.equal(second.document.id, first.document.id);
+  assert.deepEqual(fs.readdirSync(originals), ["Original.pdf"]);
+  // A real different revision with the same size must survive.
+  const changed = path.join(root, "Original.pdf");
+  fs.writeFileSync(changed, Buffer.from([0, 2, 1, 255]));
+  const revision = repository.createDocument({ ...input, sourceFile: changed });
+  assert.notEqual(revision.document.path, archived);
+  assert.equal(repository.createDocument({ ...input, sourceFile: changed, originalName: "another.pdf" }).document.path, revision.document.path);
+  assert.equal(repository.database.prepare("SELECT count(*) n FROM documents WHERE owner_id=?").get(id).n, 2);
 });
