@@ -21,6 +21,7 @@ function fixture(callback) {
 }
 const source = suffix => ({ name: suffix, type: "lab", url: `https://example.org/${suffix}`, enabled: true, status: "checked" });
 const result = (run, extras = {}) => ({ runId: run.runId, leaseToken: run.leaseToken, completed: true, candidates: [], sources: [source("lab")], coverage: { checked: 1, failed: 0, pending: 0 }, ...extras });
+const fit = (sourceUrl, basis = "china_team") => ({ basis, reason: "合成推荐依据", sourceUrl });
 function makeArchivedEntity(f, run, type) {
   const name = type === "project" ? "Synthetic Review Project" : "Synthetic Review Person";
   const identityUrl = `https://example.org/${type}`;
@@ -37,7 +38,7 @@ function makeArchivedEntity(f, run, type) {
   const current = type === "project" ? f.repository.getProject(row.id) : f.repository.getPerson(row.id);
   saved = checkpointManifest(manifestPath, { expectedHash: saved.manifestSha256, entityBinding: { [type === "project" ? "projectId" : "personId"]: row.id, ...(type === "project" ? { recordRevision: current.recordRevision, recordHash: current.recordHash } : {}) }, archiveArtifacts: [artifact({ role: "discovery_note", path: doc.path })] });
   finalize(manifestPath, receiptPath, f.repository);
-  return { name, kind: type === "project" ? "company" : "person", identityUrl, sources: [{ url: identityUrl }], contactPaths: noMatch(), researchLinks: noMatch(), intake: { status: "created", ...(type === "project" ? { projectId: row.id } : { personIds: [row.id] }), receipts: [{ entityType: type, entityId: row.id, manifestPath, receiptPath }] } };
+  return { discoveryFit: fit(identityUrl, type === "person" ? "chinese_speaking" : "china_team"), name, kind: type === "project" ? "company" : "person", identityUrl, sources: [{ url: identityUrl }], contactPaths: noMatch(), researchLinks: noMatch(), intake: { status: "created", ...(type === "project" ? { projectId: row.id } : { personIds: [row.id] }), receipts: [{ entityType: type, entityId: row.id, manifestPath, receiptPath }] } };
 }
 for (const type of ["project", "person"]) test(`${type}: actual archive and unchanged next-day scan`, () => fixture(f => {
   f.ledger.configure({ settings: { enabled: true }, sources: [source("lab")] });
@@ -86,7 +87,7 @@ test("omitted sources cannot produce a full success", () => fixture(f => {
 test("dedicated personal URLs prevent same-name collapse and allow lab profile details", () => fixture(f => {
   f.ledger.configure({ settings: { enabled: true }, sources: [source("lab")] });
   const run = f.ledger.begin();
-  const candidate = (signal, identityUrl) => ({ name: "Wei Wang", kind: "person", signal, identityUrl, sources: [{ url: "https://example.edu/lab/people" }, { url: identityUrl }] });
+  const candidate = (signal, identityUrl) => ({ discoveryFit: fit(identityUrl, "chinese_speaking"), name: "Wei Wang", kind: "person", signal, identityUrl, sources: [{ url: "https://example.edu/lab/people" }, { url: identityUrl }] });
   f.ledger.merge(result(run, { candidates: [candidate("Alpha", "https://alpha.example/about"), candidate("Beta", "https://beta.example/about")] }));
   assert.equal(f.ledger.snapshot().candidates.length, 2); results.push("Same-name people sharing list page remain distinct PASS");
   f.ledger.merge(result(run, { candidates: [candidate("Lab profile", "https://example.edu/people/wei-wang")] }));
@@ -111,7 +112,7 @@ for (const autoIntake of [true, false]) test(`document-only update must honor re
   f.ledger.configure({ settings: { enabled: true, autoIntake }, sources: [source("lab")] });
   const run = f.ledger.begin();
   f.repository.createDocument({ ownerType: "project", ownerId: project.id, kind: "研究", title: "New Synthetic Research", contentFile: f.write("new-research.md", `# Synthetic update\n${identityUrl}\n`) });
-  const candidate = { name: project.name, kind: "company", identityUrl, sources: [{ url: identityUrl }], intake: { status: "matched", projectId: project.id } };
+  const candidate = { discoveryFit: fit(identityUrl), name: project.name, kind: "company", identityUrl, sources: [{ url: identityUrl }], intake: { status: "matched", projectId: project.id } };
   assert.throws(() => f.ledger.merge(result(run, { candidates: [candidate] })), { code: autoIntake ? "sourcing_receipt_missing" : "sourcing_intake_disabled" });
 }));
 
@@ -125,7 +126,7 @@ test("actual repository contact and project research documents support canonical
   f.ledger.configure({ settings: { enabled: true, autoIntake: false }, sources: [source("lab")] });
   const run = f.ledger.begin(), identityUrl = "https://example.org/candidate";
   const candidate = {
-    name: "Synthetic Candidate", kind: "company", identityUrl, sources: [{ url: identityUrl }, { url: "https://example.org/workshop" }],
+    discoveryFit: fit(identityUrl), name: "Synthetic Candidate", kind: "company", identityUrl, sources: [{ url: identityUrl }, { url: "https://example.org/workshop" }],
     contactPaths: { status: "found", note: "Synthetic overlap only; an introduction is unconfirmed.", items: [{
       via: { type: "person", id: person.id, name: "incorrect supplied name" }, chain: [person.name, "Public workshop", "Candidate founder"], basis: "public_overlap", reason: "Shared public workshop listing.", nextStep: "Ask whether the connector knows the founder before requesting an introduction.",
       evidence: [{ kind: "library", entity: { type: "person", id: person.id, name: "incorrect" }, quote: contactQuote, documentPath: contactDoc.path }, { kind: "web", url: "https://example.org/workshop", quote: "Synthetic shared workshop listing." }]
