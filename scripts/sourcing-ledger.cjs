@@ -224,6 +224,32 @@ function normalizeAnalysis(raw, previous, kind, now) {
   // Only an explicit, revalidated block receives this run's server timestamp.
   return { status: raw.status, note, items, ...(raw.status !== "pending" ? { checkedAt: now } : {}) };
 }
+function discoveryFitFor(raw, candidate, previous, required) {
+  const fit = raw.discoveryFit === undefined ? previous?.discoveryFit : raw.discoveryFit;
+  const invalid = message => fail(message, "sourcing_invalid_discovery_fit");
+  if (fit == null) {
+    if (raw.discoveryFit === null || (required && ((!previous && candidate.stage !== "excluded") || raw.intake?.status === "created"))) {
+      throw invalid("请为新线索填写推荐依据。证据不足时选择 unverified 并留待核验。");
+    }
+    return undefined;
+  }
+  const reason = typeof fit.reason === "string" ? fit.reason.trim() : "";
+  if (!reason || reason.length > 1000) throw invalid("请简述推荐事实或待核验的问题（最多 1000 字）。");
+  if (fit.basis === "unverified") {
+    if (!["watching", "excluded"].includes(candidate.stage)) throw invalid("依据待核验的线索应保留为观察或排除。");
+    if (raw.intake?.status === "created") throw invalid("推荐依据尚未核实，不能据此新建档案。");
+    return { basis: fit.basis, reason };
+  }
+  const permitted = candidate.kind === "person" ? ["chinese_speaking"] : ["china_team", "sector_exception"];
+  if (!permitted.includes(fit.basis)) throw invalid("项目需提供团队背景或赛道影响，人物需提供本人中文沟通依据。");
+  if (!fit.sourceUrl) throw invalid("推荐依据缺少公开来源链接。");
+  const sourceUrl = httpUrl(fit.sourceUrl);
+  if (!candidate.sources.some(source => source.url === sourceUrl)) throw invalid("推荐依据必须引用这条线索已登记的公开来源。");
+  if (fit.basis === "sector_exception" && raw.intake?.status === "created" && raw.intake.receipts?.some(receipt => receipt.entityType === "person")) {
+    throw invalid("赛道影响仅支持推荐项目或产品。新建人物档案请单独核验人物线索。");
+  }
+  return { basis: fit.basis, reason, sourceUrl };
+}
 function normalizeCandidate(raw, now, existing) {
   const name = text(raw.name);
   if (!name || name.length > 300) throw fail("候选名称不能为空或过长。");
@@ -609,6 +635,7 @@ class SourcingLedger {
         .map(focus => ({ ...focus, urls: focus.urls.filter(url => !excluded.has(url)) }));
       value.run = {
         status: "running", runId, leaseToken, dayKey: day, startedAt: now, lastAttemptAt: now, leaseUntil: now + LEASE_MS,
+        requireDiscoveryFit: true,
         ...(previous.lastSuccessAt ? { lastSuccessAt: previous.lastSuccessAt, successfulDayKey: previous.successfulDayKey } : {}),
         attemptDay: day, attempts: previous.attemptDay === day ? (previous.attempts || 0) + 1 : 1,
         sourceOutcomes: Object.fromEntries(unique([
@@ -647,6 +674,8 @@ class SourcingLedger {
         validateLinks(candidate, run, this.databasePath, path.dirname(this.directory), value.settings.autoIntake);
         validateAnalysis(candidate, run, this.databasePath, path.dirname(this.directory));
         if (!value.settings.autoIntake && candidate.intake.status === "created") throw fail("自动入库未启用，不能将本轮候选标记为自动新建。", "sourcing_intake_disabled");
+        const fit = discoveryFitFor(raw, candidate, previous, run.requireDiscoveryFit);
+        if (fit) candidate.discoveryFit = fit;
         if (index < 0) candidates.push(candidate); else candidates[index] = candidate;
         ids.push(candidate.id);
       }

@@ -114,6 +114,7 @@ function atomicWrite(file, bytes) {
   finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
 }
 function repairAttachmentName(repository, request = {}, hooks = {}) {
+  if (request.dryRun === false) require("./archive-guard.cjs").assertArchiveAllowed();
   const preview = buildPlan(repository, request);
   if (request.dryRun !== false) return { ok: true, dryRun: true, ...preview.plan, planHash: preview.planHash };
   assert(request.expectedPlanHash === preview.planHash, "修复计划已变化，请重新预览并提交 expectedPlanHash。");

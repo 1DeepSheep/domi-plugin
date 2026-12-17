@@ -9,6 +9,7 @@ node <plaud-cli> doctor [chrome|tabbit]
 node <plaud-cli> login [chrome|tabbit]
 node <plaud-cli> connection [chrome|tabbit]
 node <plaud-cli> logout [chrome|tabbit]
+node <plaud-cli> recent [limit] [offset]
 node <plaud-cli> status [limit]
 node <plaud-cli> pending [limit]
 node <plaud-cli> queue
@@ -27,6 +28,7 @@ node <plaud-cli> mark <fileId> <stage> [artifactPath|-] [metadataJson]
 - `login`：打开 domi 专用 Chrome／Tabbit Profile，等待用户亲自登录，并通过一次只读远端请求验证账号；不读取日常浏览器 Profile。
 - `connection`：用当前 domi 专用 Profile 发起只读远端验证，返回浏览器类型和不可逆账号指纹，不返回账号标识或鉴权信息。
 - `logout`：只删除所选 domi 专用浏览器 Profile；不影响用户日常 Chrome／Tabbit Profile。
+- `recent` 只读近期录音，包括已转写和未转写项。每页 1–99 条。按返回的 nextOffset 继续原顺序，不逐条请求详情。
 - `status`：读取最近文件的聚合状态。
 - `pending`：只返回尚无文字稿且无摘要的录音，字段经过清理，不包含鉴权信息。
 - `queue`：读取 `~/.domi/plaud-workflow.json` 中尚未结束的 domi 处理项。

@@ -1,0 +1,4 @@
+{
+  "economy": { "families": ["terra", "luna"], "effort": "medium", "label": "行业动态与待办" },
+  "premium": { "families": ["astra", "sol"], "effort": "max", "label": "纪要与研究" }
+}

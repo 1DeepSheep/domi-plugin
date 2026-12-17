@@ -18,3 +18,7 @@ User-selected storage paths and external service identifiers are read at runtime
 Podcast ingestion only reads public, free episode pages or RSS enclosures. The plugin does not ship or collect private platform API endpoints, browser cookies, paid/private audio, DRM bypasses, downloaded audio, or PLAUD transcripts. Authorized podcast audio is uploaded only to the user’s own PLAUD account; complete audio and transcripts remain in the user’s private runtime data and library.
 
 Every public root commit and release candidate must pass both the current-tree and full-history checks in `scripts/public-release-check.cjs`.
+
+## Optional WeChat bridge
+
+Installing the plugin does not sign in to WeChat or start a background process. The optional user launch agent accesses the paired owner's messages and attachments through iLink. Task inputs go to the configured Codex runtime and its enabled tools. The local queue shares task titles, status and results with the same OS account. The owner can request results from WeChat. Local submissions do not automatically push results. Keep credentials, task snapshots, attachments and logs private. Local state and runtime dependencies are excluded from the public release.

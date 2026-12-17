@@ -21,9 +21,47 @@ function fixture(t) {
   return { directory, databasePath, database, ledger, now: () => now, advance: ms => now += ms, setNow: value => now = Date.parse(value) };
 }
 function candidate(extra = {}) {
-  return { name: "Early Research", kind: "company", identityUrl: "https://example.org/company", founders: ["Person A"], sources: [{ url: "https://example.org/company", title: "Official", type: "official" }], summary: "Early project", discoveryPath: ["Lab", "Alumni page", "Homepage"], contactPaths: noMatch(), researchLinks: noMatch(), ...extra };
+  const discoveryFit = { basis: extra.kind === "person" ? "chinese_speaking" : "china_team", reason: "合成推荐依据", sourceUrl: extra.sources?.[0]?.url || "https://example.org/company" };
+  return { discoveryFit, name: "Early Research", kind: "company", identityUrl: "https://example.org/company", founders: ["Person A"], sources: [{ url: "https://example.org/company", title: "Official", type: "official" }], summary: "Early project", discoveryPath: ["Lab", "Alumni page", "Homepage"], contactPaths: noMatch(), researchLinks: noMatch(), ...extra };
 }
 const noMatch = () => ({ status: "not_found", note: "合成测试：已检查当前项目库和人脉库的名称、团队与研究方向，未发现关联。", items: [] });
+test("new claims require evidence appropriate to the candidate and preserve it on retries", t => {
+  const { ledger } = fixture(t), run = ledger.begin({ force: true });
+  const merge = row => ledger.merge(receipt(run, { candidates: [row] }));
+  const person = candidate({ kind: "person" });
+  for (const row of [
+    candidate({ discoveryFit: undefined }), { ...person, discoveryFit: candidate().discoveryFit },
+    { ...person, discoveryFit: { ...person.discoveryFit, basis: "sector_exception" } },
+    candidate({ discoveryFit: { ...candidate().discoveryFit, basis: "sector_exception", sourceUrl: "https://unlisted.example/case" } }),
+    candidate({ discoveryFit: { basis: "unverified", reason: "尚缺本人或团队材料" } })
+  ]) assert.throws(() => merge(row), { code: "sourcing_invalid_discovery_fit" });
+  assert.equal(ledger.snapshot().candidates.length, 0);
+  merge(person);
+  const sectorFit = { basis: "sector_exception", reason: "下游采用方公布了对该工具的依赖", sourceUrl: "https://example.org/case" };
+  merge(candidate({ discoveryFit: sectorFit, sources: [...candidate().sources, { url: sectorFit.sourceUrl }] }));
+  merge(candidate({ discoveryFit: undefined }));
+  const results = ledger.snapshot().candidates;
+  assert.deepEqual(results.map(row => row.discoveryFit), [person.discoveryFit, sectorFit]);
+  merge(candidate({ identityUrl: undefined, stage: "watching", discoveryFit: { basis: "unverified", reason: "尚缺团队资料" } }));
+  assert.equal(ledger.snapshot().candidates.at(-1).discoveryFit.basis, "unverified");
+});
+test("pre-update leases and historical records remain readable without invented priority", t => {
+  const { ledger, advance } = fixture(t), run = ledger.begin();
+  const old = ledger.read();
+  delete old.run.requireDiscoveryFit;
+  fs.writeFileSync(ledger.ledgerPath, JSON.stringify(old));
+  ledger.merge(receipt(run, { candidates: [candidate({ discoveryFit: undefined })] }));
+  ledger.complete(run);
+  const id = ledger.snapshot().candidates[0].id;
+  ledger.review({ candidateId: id, disposition: "follow_up" });
+  advance(24 * 60 * 60 * 1000);
+  const next = ledger.begin();
+  ledger.merge(receipt(next, { candidates: [candidate({ id, discoveryFit: undefined })] }));
+  assert.equal(ledger.snapshot().candidates[0].discoveryFit, undefined);
+  ledger.merge(receipt(next, { candidates: [candidate({ id })] }));
+  assert.equal(ledger.snapshot().candidates[0].userState.disposition, "follow_up");
+  assert.equal(ledger.snapshot().candidates[0].discoveryFit.basis, "china_team");
+});
 function receipt(run, extra = {}) {
   const focus = run.snapshot?.focusConfigured ? run.snapshot.focuses.find(item => item.enabled) : null;
   return { runId: run.runId, leaseToken: run.leaseToken, candidates: [], sources: [{ name: "Lab", type: "lab", url: "https://example.org/lab", status: "checked", ...(focus ? { focusIds: [focus.id] } : {}) }], completed: true, coverage: { checked: 1, failed: 0, pending: 0 }, ...extra };
@@ -372,7 +410,7 @@ test("all enabled sources at begin are frozen in coverage and omissions stay pen
 test("same-name people sharing lab list do not merge without a dedicated identity", t => {
   const f = fixture(t), run = f.ledger.begin();
   const shared = { url: "https://lab.example/team.html", type: "lab", title: "Lab list" };
-  const person = profile => ({ name: "Wei Wang", kind: "person", sources: [shared, { url: profile, type: "profile" }] });
+  const person = profile => ({ name: "Wei Wang", kind: "person", discoveryFit: { basis: "chinese_speaking", reason: "本人中文演示", sourceUrl: profile }, sources: [shared, { url: profile, type: "profile" }] });
   f.ledger.merge(receipt(run, { candidates: [person("https://one.example"), person("https://two.example")] }));
   assert.equal(f.ledger.snapshot().candidates.length, 2);
   assert.throws(() => f.ledger.merge(receipt(run, { candidates: [{ ...person("https://one.example"), identityUrl: shared.url }] })), { code: "sourcing_identity_required" });

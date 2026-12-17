@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.0.27 — 2026-12-17
+
+- Ship the optional macOS WeChat bridge with per-task Codex threads, live model discovery, context-aware follow-ups, queue controls and dependent comparisons.
+- Add a read-only, paginated PLAUD recording list and keep recording workspace compatibility.
+- Reuse duplicate project materials and repair proven staging names without creating another indexed copy. Preserve numeric originals.
+- Include the project discovery preferences and recording fixes from the intervening local releases.
+
 ## 7.0.20 — 2026-10-29
 
 - Detect repeated financing announcements with angel, seed and first-round labels while preserving Pre modifiers and every plus sign as distinct round identities.

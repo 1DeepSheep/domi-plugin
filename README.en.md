@@ -170,3 +170,5 @@ Maintainers can place extra sensitive terms in the ignored `.privacy-terms.local
 ## License
 
 [Apache License 2.0](LICENSE)
+
+[Optional WeChat bridge and shared task queue](scripts/wechat-bridge/README.md)

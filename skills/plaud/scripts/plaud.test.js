@@ -3064,3 +3064,42 @@ test('person meeting archive verifies the actual owner, registered notes and has
     fs.writeFileSync(process.env.DOMI_CONFIG_PATH, config);
   }
 });
+
+test('workspace generation uses the workspace settings and keeps a missing acknowledgement uncertain', async () => {
+  const client = await workspaceListClient();
+  let calls = 0;
+  client.api = async (route, { method, data }) => {
+    calls++;
+    assert.equal(method, 'POST');
+    assert.equal(route, '/file-app/v4/tasks/trans-sum');
+    assert.equal(data.file_id, 'synthetic-recording');
+    assert.equal(data.language, 'zh-0');
+    assert.equal(data.force_reload, false);
+    assert.equal(data.ppc_status, 1);
+    assert.equal(data.summary_ai_model, 'auto');
+    assert.ok(Number.isSafeInteger(data.post_id));
+    assert.equal('template_id' in data, false);
+    return { status: 200, body: { status: 0, data: {} } };
+  };
+  await assert.rejects(client.generateFile('synthetic-recording'), { code: 'PLAUD_GENERATION_UNCONFIRMED' });
+  assert.equal(calls, 1);
+  client.api = async () => ({ status: 200, body: { status: -1800311 } });
+  await assert.rejects(client.getFileDetail('synthetic-recording'), { code: 'PLAUD_RECORDING_NOT_FOUND', retryable: false });
+});
+
+test('recent is paginated, read-only and matches the local stage by file id only', async () => {
+  const api = { listFiles: async options => {
+    assert.deepEqual(options, {limit:3,skip:10,sortBy:"start_time"});
+    return [{id:"one",filename:"same",is_trans:true,secret:"ignore"},{file_id:"two",file_name:"same",wait_pull:true},{id:"three"}];
+  }};
+  const result=await __test.listPage(api,2,10,{two:{stage:"ready"}});
+  assert.equal(result.hasMore,true);
+  assert.equal(result.nextOffset,12);
+  assert.equal(result.items.length,2);
+  assert.equal(result.items[0].secret,undefined);
+  assert.equal(result.items[0].localStage,null);
+  assert.equal(result.items[0].hasTranscript,true);
+  assert.equal(result.items[1].localStage,"ready");
+  assert.equal(result.items[1].processing,true);
+  await assert.rejects(__test.listPage({listFiles:async()=>[{}]},1,0,{}));
+});
