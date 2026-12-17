@@ -170,3 +170,5 @@ node scripts/public-release-check.cjs --history
 ## License
 
 [Apache License 2.0](LICENSE)
+
+[微信与跨端任务（可选）](scripts/wechat-bridge/README.md)

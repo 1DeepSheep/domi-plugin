@@ -647,6 +647,7 @@ ${project.financingHistory || "暂无历史融资信息。"}
   }
 
   repairProjectHomepage(request = {}) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     const result = repairProjectHomepage(this, request, {
       fallbackPath: row => this.projectDocumentPath(this.mapProject(row)),
       render: (row, target) => `<!-- domi:managed:start -->\n${this.projectPageContent(this.mapProject(row), row.id, target)}\n<!-- domi:managed:end -->`
@@ -656,6 +657,7 @@ ${project.financingHistory || "暂无历史融资信息。"}
   }
 
   upsertProject(input) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     const suppliedName = String(input.name || input.companyName || "").trim();
     if (!suppliedName) throw new Error("项目写入缺少 name/companyName。");
     assertCanonicalProjectName(suppliedName);
@@ -951,6 +953,7 @@ rating: ${yamlValue(person.rating || "")}
   }
 
   upsertPerson(input) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     const name = String(input.name || "").trim();
     if (!name) throw new Error("人物写入缺少 name。");
     const normalized = normalizedName(name);
@@ -1134,6 +1137,7 @@ ${event.action || "继续关注。"}
   }
 
   upsertNews(input, { dateReceipt } = {}) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     // SQLite may automatically roll back (and unlock) on SQLITE_FULL/IOERR.
     // A separate process lock must also cover document compensation.
     const key = crypto.createHash("sha256").update(fs.realpathSync(this.databasePath)).digest("hex");
@@ -1326,6 +1330,7 @@ ${event.action || "继续关注。"}
   }
 
   refreshIndustryOverviews() {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     return refreshRepositoryIndustryOverviews(this, CANONICAL_PROJECT_TAXONOMY);
   }
 
@@ -1338,6 +1343,7 @@ ${event.action || "继续关注。"}
   }
 
   createDocument(input) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
     if (input.sourceFile) return require("./repository-attachment.cjs").importProjectAttachment(this, input);
     const ownerType = ["project", "person", "news", "industry"].includes(input.ownerType)
       ? input.ownerType

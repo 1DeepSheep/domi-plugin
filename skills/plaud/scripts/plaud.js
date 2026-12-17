@@ -11,6 +11,7 @@ const { verifyPersonNotesArchive } = require('../../../scripts/person-notes-arch
 
 const {
   BROWSER_SPECS,
+  resolvePlaywright,
   PlaudClient,
   SIGNAL_SHUTDOWN_BUDGET_MS,
   configuredBrowserKind,
@@ -305,7 +306,7 @@ function doctor(requestedBrowser) {
   const ffprobePath = mediaExecutable('ffprobe');
   let playwrightAvailable = false;
   try {
-    require.resolve('playwright');
+    resolvePlaywright();
     playwrightAvailable = true;
   } catch {
     playwrightAvailable = false;
@@ -476,6 +477,25 @@ function logout(requestedBrowser) {
     browserLabel: BROWSER_SPECS[browser].label,
     removed,
   });
+}
+
+async function listPage(client, limit, offset, records) {
+  const rows=await client.listFiles({limit:limit+1,skip:offset,sortBy:"start_time"});
+  if(!Array.isArray(rows))throw Error("PLAUD 没有返回录音列表。");
+  const items=rows.slice(0,limit).map(file=>{
+    const item=safePendingFile(file);
+    if(!item.fileId)throw Error("PLAUD 录音缺少标识。");
+    const record=records[item.fileId];
+    return {...item,hasTranscript:!!file.is_trans,hasSummary:!!file.is_summary,
+      processing:!!file.wait_pull,localStage:record?.stage || null};
+  });
+  return {ok:true,count:items.length,items,offset,hasMore:rows.length>limit,nextOffset:offset+items.length};
+}
+
+async function recent(limit,offset){
+  if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error("offset must be 0..10000");
+  const data=await withClient(client=>listPage(client,limit,offset,loadState().records),plaudCommandClientOptions('recent'));
+  printJson(data);
 }
 
 async function status(limit) {
@@ -1678,6 +1698,10 @@ async function main() {
     return;
   }
 
+  const localConfig = path.join(os.homedir(),'Library','Application Support','domi','domi-plugin-config.json');
+  if (!process.env.DOMI_CONFIG_PATH && fs.existsSync(localConfig)) process.env.DOMI_CONFIG_PATH=localConfig;
+  if (command !== 'capabilities') ensurePlaudSyncEnabled();
+  if (command === 'recent') return recent(positiveInt(args[0],20,'limit',99),Number(args[1] || 0));
   if (command === 'doctor') return doctor(args[0]);
   if (command === 'login') return login(args[0]);
   if (command === 'connection') return connection(args[0]);
@@ -1753,6 +1777,7 @@ if (require.main === module) {
 
 module.exports = {
   __test: {
+    listPage,
     ALLOWED_STAGES,
     FINAL_STAGES,
     STATE_DIR,

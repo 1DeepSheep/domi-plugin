@@ -51,6 +51,8 @@ jobs:
 
       - name: Run plugin tests
         run: |
+          npm ci --ignore-scripts --prefix scripts/wechat-bridge
+          node --test scripts/wechat-bridge/test/*.test.js
           node scripts/domi-repo.test.cjs
           node --test scripts/news-source-date.test.cjs scripts/news-event-identity.test.cjs
           node --test scripts/industry-overview.test.cjs scripts/repository-attachment.test.cjs scripts/attachment-name-repair.test.cjs

@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
-const { attachmentArchiveName } = require("./attachment-names.cjs");
+const { attachmentArchiveName, stripLegacyStoragePrefix } = require("./attachment-names.cjs");
 
 const { lockArchive } = require("./archive-lock.cjs");
 
@@ -44,6 +44,7 @@ function importProjectAttachment(repository, input) {
 }
 
 function importUnderLock(repository, input, project, source, targetRoot, name) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
   const sha256 = digest(source);
   const { size } = fs.statSync(source);
   const requestedPath = path.join(targetRoot, name);
@@ -61,6 +62,23 @@ function importUnderLock(repository, input, project, source, targetRoot, name) {
       target = path.join(targetRoot, `${path.basename(name, extension)}-${sha256.slice(0, 12)}${extension}`);
       if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error("附件版本路径冲突，未覆盖已有文件。");
     }
+  }
+  // Content reuse must not reintroduce a proven staging prefix. Only repair a
+  // registered copy when the *separate* incoming source has the exact wrapper
+  // and an authoritative original name. Never rename the incoming file.
+  let repair;
+  if (target !== requestedPath && input.originalName === name &&
+      stripLegacyStoragePrefix(path.basename(target)) === name) {
+    const row = repository.database.prepare("SELECT id FROM documents WHERE path=? AND owner_type='project' AND owner_id=?").get(target, project.id);
+    if (!row || path.basename(source) !== path.basename(target) ||
+        inside(fs.realpathSync(targetRoot), fs.realpathSync(source)) || digest(source) !== sha256) {
+      throw new Error("发现同内容的旧编号附件，请先核对原名并修复索引，未重复归档。");
+    }
+    const { repairAttachmentName } = require("./attachment-name-repair.cjs");
+    const request = { documentId: row.id, expectedPath: target, expectedSha256: sha256, originalName: name };
+    const preview = repairAttachmentName(repository, request);
+    repair = repairAttachmentName(repository, { ...request, expectedPlanHash: preview.planHash, dryRun: false });
+    target = repair.targetPath;
   }
   let copied = false;
   const temporary = path.join(targetRoot, `.attachment-${crypto.randomUUID()}.tmp`);
@@ -96,7 +114,8 @@ function importUnderLock(repository, input, project, source, targetRoot, name) {
     const homepageRefresh = repository.refreshProjectHomepageMaterials(current.id);
     return {
       ok: true,
-      action: copied ? "imported" : "unchanged",
+      action: repair ? "repaired" : copied ? "imported" : "unchanged",
+      ...(repair ? { repairJournalPath: repair.journalPath } : {}),
       homepageRefresh,
       document: { id, ownerType: "project", ownerId: project.id, kind: stored.kind, title: stored.title, path: target, uri: pathToFileURL(target).href, sha256 },
       industryOverviews: repository.maintainIndustryOverviews(),

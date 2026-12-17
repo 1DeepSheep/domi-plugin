@@ -341,13 +341,20 @@ test("archive finalization rejects confirmed staging prefixes but preserves nume
   const manifestPath = f.write("archive-manifest.json", manifest), receiptPath = path.join(f.root, "storage.json");
   assert.throws(() => finalize(manifestPath, receiptPath, repository), /临时存储编号/);
   assert.equal(fs.existsSync(receiptPath), false);
-  const clean = repository.createDocument({ ownerType: "project", ownerId: project.id, sourceFile: source.path, originalName, kind: "BP" }).document;
-  manifest.archiveArtifacts = [artifact({ role: "source_material", path: clean.path })];
-  f.write("archive-manifest.json", manifest);
-  assert.equal(finalize(manifestPath, receiptPath, repository).storageReceipt.filesVerified, true);
   manifest.artifacts.push(artifact({ role: "source_material", originalName: storedName, path: f.write(`numeric-original/${storedName}`, "sample-original-bytes") }));
   assert.equal(manifest.artifacts[0].sha256, manifest.artifacts[1].sha256);
   manifest.archiveArtifacts = [artifact({ role: "source_material", path: bad.path })];
   f.write("numeric-original-manifest.json", manifest);
   assert.equal(finalize(path.join(f.root, "numeric-original-manifest.json"), path.join(f.root, "numeric-storage.json"), repository).storageReceipt.filesVerified, true);
+  manifest.artifacts.pop();
+  // With the prefix confirmed, repair the registered copy in place.
+  const clean = repository.createDocument({ ownerType: "project", ownerId: project.id, sourceFile: source.path, originalName, kind: "BP" }).document;
+  manifest.archiveArtifacts = [artifact({ role: "source_material", path: clean.path })];
+  f.write("archive-manifest.json", manifest);
+  assert.equal(finalize(manifestPath, receiptPath, repository).storageReceipt.filesVerified, true);
+  assert.equal(clean.id, bad.id);
+  assert.equal(path.basename(clean.path), originalName);
+  assert.equal(fs.existsSync(bad.path), false);
+  assert.equal(fs.readFileSync(source.path,"utf8"),"sample-original-bytes");
+  assert.equal(fs.readdirSync(path.dirname(clean.path)).length,1);
 });

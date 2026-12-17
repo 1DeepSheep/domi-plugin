@@ -396,6 +396,7 @@ function icStructureCheck(file) {
 }
 
 function finalize(manifestPath, receiptPath, repository) {
+  require("./archive-guard.cjs").assertArchiveAllowed();
   assert(nonempty(manifestPath) && nonempty(receiptPath), "Manifest and receipt paths required");
   manifestPath = path.resolve(manifestPath); receiptPath = path.resolve(receiptPath);
   const inspected = inspectManifest(manifestPath);

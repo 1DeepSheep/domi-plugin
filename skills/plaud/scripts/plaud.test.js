@@ -3086,3 +3086,20 @@ test('workspace generation uses the workspace settings and keeps a missing ackno
   client.api = async () => ({ status: 200, body: { status: -1800311 } });
   await assert.rejects(client.getFileDetail('synthetic-recording'), { code: 'PLAUD_RECORDING_NOT_FOUND', retryable: false });
 });
+
+test('recent is paginated, read-only and matches the local stage by file id only', async () => {
+  const api = { listFiles: async options => {
+    assert.deepEqual(options, {limit:3,skip:10,sortBy:"start_time"});
+    return [{id:"one",filename:"same",is_trans:true,secret:"ignore"},{file_id:"two",file_name:"same",wait_pull:true},{id:"three"}];
+  }};
+  const result=await __test.listPage(api,2,10,{two:{stage:"ready"}});
+  assert.equal(result.hasMore,true);
+  assert.equal(result.nextOffset,12);
+  assert.equal(result.items.length,2);
+  assert.equal(result.items[0].secret,undefined);
+  assert.equal(result.items[0].localStage,null);
+  assert.equal(result.items[0].hasTranscript,true);
+  assert.equal(result.items[1].localStage,"ready");
+  assert.equal(result.items[1].processing,true);
+  await assert.rejects(__test.listPage({listFiles:async()=>[{}]},1,0,{}));
+});

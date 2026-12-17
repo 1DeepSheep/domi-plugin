@@ -3,7 +3,13 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
-const { chromium } = require('playwright');
+function resolvePlaywright() {
+  try { return require.resolve("playwright"); }
+  catch {
+    return require.resolve(path.join(os.homedir(),".cache","codex-runtimes","codex-primary-runtime","dependencies","node","node_modules","playwright"));
+  }
+}
+const { chromium } = require(resolvePlaywright());
 
 const TABBIT_EXECUTABLE = '/Applications/Tabbit.app/Contents/MacOS/Tabbit';
 const CHROME_EXECUTABLE = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -2178,6 +2184,7 @@ class PlaudClient {
 }
 
 module.exports = {
+  resolvePlaywright,
   API_BASE,
   BROWSER_CLOSE_BUDGET_MS,
   BROWSER_GRACEFUL_EXIT_BUDGET_MS,
