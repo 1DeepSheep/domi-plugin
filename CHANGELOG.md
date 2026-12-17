@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.0.28 — 2026-12-17
+
+- Show project and people fields in searchable tables. Add read-only industry, news, discovery, todo, recording and task views.
+- Support Codex local scheduling with shared daily checkpoints, scoped discovery, verified news coverage and recovery of previously requested transcripts.
+- Add a deduplicated daily briefing and important updates with an optional owner-only WeChat outbox. No automatic external delivery on install.
+
 ## 7.0.27 — 2026-12-17
 
 - Ship the optional macOS WeChat bridge with per-task Codex threads, live model discovery, context-aware follow-ups, queue controls and dependent comparisons.

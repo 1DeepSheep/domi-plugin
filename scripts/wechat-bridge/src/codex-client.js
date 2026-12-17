@@ -63,7 +63,7 @@ async function discover() {
 }
 function serverFor(opts, callbacks = {}) {
   return new CodexAppServer({
-    cwd:opts.workingDirectory, version:"7.0.27", ...callbacks,
+    cwd:opts.workingDirectory, version:"7.0.28", ...callbacks,
     runtimeProvider:async()=>{
       const codexPath = await discover();
       const env = managedCodexEnvironment(codexPath);
