@@ -45,6 +45,7 @@ import {
   readJson,
   writeJsonPrivate,
 } from "./state.js";
+import {alertPump} from "./alerts.js";
 import { TaskManager } from "./task-manager.js";
 
 migrateLegacyState();
@@ -491,6 +492,12 @@ const health={startedAt:Date.now(),pid:process.pid,entry:process.argv[1],lastPol
 const saveHealth=()=>writeJsonPrivate(path.join(STATE_DIR,"health.json"),health);
 saveHealth();
 setInterval(()=>poll().catch(()=>log("本地任务更新失败")),1000).unref();
+const pump=alertPump(STATE_DIR,credentials,sender=>{
+  const current=readJson(CREDENTIALS_PATH,null);
+  if(current?.accountId!==credentials.accountId||current?.ownerUserId!==sender)return null;
+  return taskManager.state.contextBySender?.[sender];
+});
+setInterval(()=>{if(!stopping)pump().catch(()=>log("提醒投递状态待核对"))},15000).unref();
 while (!stopping) {
   try {
     const response = await getUpdates({

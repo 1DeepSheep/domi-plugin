@@ -1,0 +1,68 @@
+<div id="domi-board-28">
+<style>
+#domi-board-28 {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--foreground)}
+#domi-board-28 header {padding-inline-end:84px}
+#domi-board-28 article {border-top:1px solid var(--border);padding:11px 0;display:grid;gap:4px;overflow-wrap:anywhere}
+#domi-board-28 .topline,#domi-board-28 footer {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#domi-board-28 .headline {font-weight:500;flex:1 1 190px}
+#domi-board-28 .headline a {color:var(--foreground);text-underline-offset:3px}
+#domi-board-28 .body {white-space:pre-line;line-height:1.6}
+</style>
+<header><h2></h2><div class="text-small text-muted stamp"></div></header>
+<div class="viz-controls">
+<label class="form-label">搜索<input type="search" class="form-control" maxlength="90" placeholder="名称或关键词"></label>
+<label class="form-label">分类<select class="form-select"></select></label>
+</div>
+<div class="text-small text-muted count" aria-live="polite"></div>
+<section></section>
+<footer><button class="btn" type="button">上一页</button><span class="tabular-nums"></span><button class="btn" type="button">下一页</button></footer>
+<script type="application/json" id="domi-rows-28">__PAYLOAD__</script>
+<script>
+(()=>{
+const root=document.getElementById("domi-board-28"), get=s=>root.querySelector(s);
+const data=JSON.parse(get("#domi-rows-28").textContent);
+const q=get("input"), filter=get("select"), list=get("section"), footer=get("footer");
+const [prev,next]=footer.querySelectorAll("button");
+const host=window.openai;
+function make(tag,cls,txt){const e=document.createElement(tag);e.className=cls;e.textContent=txt||"";return e}
+get("h2").textContent=data.title;
+get(".stamp").textContent=[data.at,data.scope].filter(Boolean).join(" · ");
+for(const name of new Set(["",...data.rows.map(r=>r.g).filter(Boolean)])){
+ const o=make("option","",name||"全部");o.value=name;filter.append(o);
+}
+let page=0;
+const norm=v=>v.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+function draw(save){
+ const terms=q.value.split(/\s+/).map(norm);
+ const a=data.rows.filter(r=>(!filter.value||r.g===filter.value)&&terms.every(t=>norm([r.n,r.g,r.b,r.m].join(" ")).includes(t)));
+ const pages=Math.max(1,Math.ceil(a.length/7));
+ page=Math.min(Math.max(0,page),pages-1);
+ get(".count").textContent=a.length?"匹配 "+a.length+" 条，共 "+data.rows.length+" 条":"没有匹配记录";
+ list.replaceChildren();
+ for(const r of a.slice(page*7,page*7+7)){
+  const article=make("article",""),title=make("div","topline"),name=make("div","headline",r.n);
+  if(r.url&&/^https?:\/\//i.test(r.url)){
+   const link=make("a","",r.n);link.href=r.url;link.target="_blank";link.rel="noopener noreferrer";name.replaceChildren(link)
+  }
+  title.append(name,make("span","text-small",r.g));article.append(title);
+  if(r.m)article.append(make("div","text-small text-muted",r.m));
+  if(r.b)article.append(make("div","body",r.b));
+  list.append(article)
+ }
+ prev.disabled=!page;next.disabled=page===pages-1;footer.style.display=pages===1?"none":"";
+ get("footer span").textContent=(page+1)+" / "+pages;
+ if(save&&host?.setWidgetState)host.setWidgetState({modelContent:{view:data.title,category:filter.value},privateContent:{view:data.title,query:q.value,category:filter.value,page}}).catch(()=>{});
+}
+function restore(s){
+ const v=s?.privateContent?.view===data.title?s.privateContent:{};
+ q.value=typeof v.query==="string"?v.query.slice(0,90):"";filter.value=v.category||"";
+ if(filter.selectedIndex<0)filter.selectedIndex=0;
+ page=Number.isInteger(v.page)?v.page:0;draw(false)
+}
+prev.onclick=()=>{page--;draw(true)};next.onclick=()=>{page++;draw(true)};
+q.oninput=filter.onchange=()=>{page=0;draw(true)};
+restore(host?.widgetState);
+window.addEventListener("openai:set_globals",e=>{const g=e.detail?.globals;if(g&&"widgetState" in g)restore(g.widgetState)});
+})();
+</script>
+</div>
