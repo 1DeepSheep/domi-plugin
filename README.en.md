@@ -9,22 +9,45 @@
 <h1 align="center">domi plugin</h1>
 
 <p align="center">
-  <strong>Turn Codex into an AI investment analyst that can execute real workflows</strong>
+  <strong>Research companies, write meeting notes, and track deals in Codex</strong>
 </p>
 
 <p align="center">
-  Connect information capture, research, investment judgment, knowledge management, ongoing tracking, and downstream actions in recoverable, auditable workflows.
+  New to domi? Start with the Codex plugin. You can do most everyday investment work in chat without installing the Mac app.
 </p>
 
 <p align="center">
-  <a href="https://github.com/1DeepSheep/domi/releases/latest">Install the domi Mac app</a>
+  <a href="#start-here"><strong>Get started in Codex</strong></a>
   ·
-  <a href="https://github.com/1DeepSheep/domi">App source and documentation</a>
+  <a href="#optional-connections">Connect your library and WeChat</a>
+  ·
+  <a href="https://github.com/1DeepSheep/domi/blob/main/README.en.md">Explore the Mac app</a>
 </p>
+
+## Start here
+
+**1. Open Codex and check the plugin.** If you can already chat in [Codex](https://developers.openai.com/codex/) on your computer, send it the message below. If domi is already enabled, skip to step 2.
+
+```text
+Check whether the domi plugin is enabled in Codex on this computer. Reuse any existing installation and enable it if needed.
+If it is missing, install it using https://github.com/1DeepSheep/domi-plugin/blob/main/README.en.md#manual-installation
+Keep my other plugins and settings intact. Verify that domi is enabled and tell me the result.
+```
+
+**2. Start a new Codex chat and try this fictional pitch.** You can use the example as written without uploading private material or connecting a library.
+
+```text
+Use domi to review this pitch. What do we know, and what needs verification? Give me two questions for the founder. Don't save this to my library.
+Pitch: We have 20 companies in a trial. Three of them have signed paid contracts. We haven't disclosed any cash collections.
+```
+
+Look for the distinction between **20 trials, 3 signed contracts, and unknown cash collections**. Then try your own pitch deck or transcript to research a company, draft meeting notes, or list follow-ups.
+
+**3. Connect your library when you need it.** If you already have a local library, try “Use domi to show my projects with separate columns for sector, valuation, investors, and city.” See [optional connections](#optional-connections) to set up a library, access PLAUD recordings, or use WeChat.
 
 ## Why domi
 
-General-purpose AI can answer questions. domi is designed to finish investment work. It gives Codex 15 coordinated investment Skills and strict workflow routing, so research, judgment, knowledge management, and follow-up actions can run continuously within one task.
+domi selects investment tools based on the task you describe in Codex and connects research, analysis, record keeping, and follow-ups.
 
 ```text
 Recordings / documents / web pages / company leads
@@ -55,6 +78,7 @@ domi can map sectors, companies, and potential founders through systematic cover
 
 | Capability | What domi can do |
 | --- | --- |
+| Library and dashboards | Browse a configured project and people library, sector dashboards, and tasks. Filter records and open details. |
 | Recordings and meeting notes | Sync existing PLAUD recordings, transcribe them, refine ASR, structure speakers, and produce complete notes, key conclusions, and follow-up actions |
 | Project research and intake | Start with a company name, URL, deck, screenshot, or files; complete desk research, deduplication, rating, project documentation, structured records, and attachment archival |
 | Investment judgment | High-density 3–5 point reviews, 1–10 scores, B/A/S ratings, risks, and critical validation questions |
@@ -68,7 +92,7 @@ domi can map sectors, companies, and potential founders through systematic cover
 
 ## Typical prompts
 
-Describe the outcome in natural language inside the domi app:
+Describe the outcome in Codex. Connect any recording service, external account, or library the task needs first.
 
 ```text
 Sync an existing PLAUD recording, then turn it into notes, an investment view, and follow-up actions.
@@ -126,36 +150,52 @@ Runtime configuration and user data live outside this repository:
 
 See [PRIVACY.md](PRIVACY.md) for the full boundary.
 
-## Recommended installation
+## Optional connections
 
-Most users should install the [domi Mac app](https://github.com/1DeepSheep/domi/releases/latest). The app installs the matching plugin and keeps it synchronized during upgrades, with no manual Skill copying or Codex configuration changes.
+| What you want to do | How to start |
+| --- | --- |
+| Read a pitch deck, summarize a transcript, or prepare an interview | Attach or paste the material in Codex and describe the result you want. |
+| File documents or look up companies and contacts | Reuse your existing workspace. For a first library, use the [Mac app setup](https://github.com/1DeepSheep/domi/blob/main/README.en.md#installation). Check the location under Settings → Data connections (设置 → 资料连接). You can close the app for everyday lookups. |
+| List recent recordings | Sign in to PLAUD, then ask “Use domi to list recent recordings without generating notes.” |
+| Schedule follow-ups or industry updates | Enable [local automations](skills/domi-router/references/standalone.md) separately in Codex. They skip refreshes handled by the desktop app while it is running. |
+| Send tasks, check progress, or receive alerts on WeChat | [Set up and pair the WeChat component](scripts/wechat-bridge/README.md) on your Mac. Proactive alerts require separate authorization from the owner. |
 
-Public builds support both Apple Silicon and Intel Macs. Install and sign in to Codex first:
+Installing the plugin leaves schedules and WeChat alerts off by default. For WeChat, keep your Mac signed in, online, and awake. The [domi Mac app](https://github.com/1DeepSheep/domi/releases/latest) also offers dedicated controls, document editing, and managed plugin updates.
 
-```bash
-codex --version
-codex login status
-```
+## Manual installation
 
-See the [official OpenAI Codex documentation](https://developers.openai.com/codex/) for installation and sign-in instructions.
+These steps are for Codex or anyone comfortable with a terminal. Skip installation if domi already works. Check that you are signed in to Codex and that your local version supports plugins. Local dashboards and automations also require Node.js 22.15 or later.
 
-## Standalone plugin use (developer path)
-
-This repository is the plugin source root and primarily supports app packaging and plugin development. To use it without the domi app, place the repository in a personal plugin directory:
+These commands require Git and the Codex CLI with plugin support. Clone the plugin into your personal directory. If the destination already exists, check its contents first and preserve existing files.
 
 ```bash
 git clone https://github.com/1DeepSheep/domi-plugin.git ~/plugins/domi
 ```
 
-Following the official Codex plugin format, add `domi` to the personal marketplace described by `~/.agents/plugins/marketplace.json`, then run:
+Follow the [Codex plugin guide](https://developers.openai.com/codex/plugins/build/) to configure `~/.agents/plugins/marketplace.json`. If the file is missing, use the example below. For an existing file, add only the missing domi entry to the `plugins` array and preserve the marketplace name and other entries.
+
+```json
+{
+  "name": "personal",
+  "interface": { "displayName": "Personal" },
+  "plugins": [
+    {
+      "name": "domi",
+      "source": { "source": "local", "path": "./plugins/domi" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}
+```
+
+Run the following command, replacing `personal` with the top-level `name` in your file if it differs.
 
 ```bash
 codex plugin add domi@personal
 ```
 
-If the marketplace is not named `personal`, replace it with the top-level `name` from that file. Do not use `codex plugin install <Git URL>`: the current Codex CLI does not provide that command. Create a new Codex task after installation so the new Skills are loaded.
-
-> For a ready-to-use experience, prefer the domi app and its managed plugin installation.
+After installation succeeds, open a new Codex chat and try the [first example](#start-here).
 
 ## Development and release checks
 
@@ -170,5 +210,3 @@ Maintainers can place extra sensitive terms in the ignored `.privacy-terms.local
 ## License
 
 [Apache License 2.0](LICENSE)
-
-[Optional WeChat bridge and shared task queue](scripts/wechat-bridge/README.md)

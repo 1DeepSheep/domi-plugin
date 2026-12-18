@@ -9,22 +9,45 @@
 <h1 align="center">domi plugin</h1>
 
 <p align="center">
-  <strong>让 Codex 成为真正能执行投资工作流的 AI 投资分析师</strong>
+  <strong>在 Codex 里用 domi 做投资研究、整理纪要、跟进项目</strong>
 </p>
 
 <p align="center">
-  从信息采集、研究判断到归档跟踪和执行动作，把投资团队的高频工作串成可恢复、可审计的完整流程。
+  第一次用 domi？推荐先用 Codex 插件。大部分日常投研工作都可以在对话里完成，无需先安装 Mac 工作台。
 </p>
 
 <p align="center">
-  <a href="https://github.com/1DeepSheep/domi/releases/latest">安装 domi 客户端</a>
+  <a href="#新手从这里开始"><strong>在 Codex 里开始使用</strong></a>
   ·
-  <a href="https://github.com/1DeepSheep/domi">客户端源码与说明</a>
+  <a href="#按需连接资料和服务">连接资料库和微信</a>
+  ·
+  <a href="https://github.com/1DeepSheep/domi#readme">了解 Mac 工作台</a>
 </p>
+
+## 新手从这里开始
+
+**1. 打开 Codex，检查插件。** 如果已经能在这台电脑上的 [Codex](https://developers.openai.com/codex/) 里正常聊天，复制下面这段话发给它即可。已经启用 domi 的用户直接跳到第 2 步。
+
+```text
+请检查这台电脑上的 Codex 是否已启用 domi 插件。如果装过但没启用，请帮我启用。
+如果还没安装，请按 https://github.com/1DeepSheep/domi-plugin#手动安装 中的步骤帮我安装。
+请保留我现有的插件和设置。完成后检查 domi 是否已启用，告诉我结果。
+```
+
+**2. 新建一个 Codex 对话，试读一段项目介绍。** 直接粘贴这个虚构例子，无需上传真实材料或连接资料库。
+
+```text
+用 domi 看看这段项目介绍。哪些数据已经明确，哪些还需要核实？给我两个下次见创始人时要问的问题。先不入库。
+项目介绍：我们有 20 家企业在试用，其中 3 家已签付费合同，暂未披露回款情况。
+```
+
+回答里应该能看出，**20 家在试用，3 家已签约，实际回款未知**。换成自己的商业计划书（BP）或会议文字稿，就可以继续做研究、写纪要、列待办。
+
+**3. 需要查资料时再连接。** 已配置本地资料库的用户可以直接问「用 domi 打开项目库，分列显示领域、估值、投资机构和城市」。首次建库、读取 PLAUD 录音或开通微信，请看[按需连接资料和服务](#按需连接资料和服务)。
 
 ## domi 的价值
 
-通用 AI 可以回答问题，domi 更关注一项投资工作是否真正完成。它为 Codex 提供 15 个相互协作的投资 Skills 和严格的工作流路由，让研究、判断、资料管理与后续动作可以在同一个任务中连续执行。
+domi 根据你在 Codex 里提出的目标，按需调用投研工具，把研究、判断、资料管理和后续行动接在一起。
 
 ```text
 录音 / 文档 / 网页 / 项目线索
@@ -55,6 +78,7 @@ domi 可以 mapping 赛道项目与潜在创始人，沿项目页、论文、开
 
 | 能力 | domi 可以完成的工作 |
 | --- | --- |
+| 资料库与看板 | 查看已配置的项目库、人脉库、行业看板和待办，按条件筛选，展开查看详情 |
 | 录音与会议纪要 | 同步已有 PLAUD 录音、PLAUD 转写、ASR 精修、说话人结构、完整纪要、核心结论与跟进事项 |
 | 项目研究与入库 | 从公司名、链接、BP、截图或材料开始，完成桌面研究、查重、评级、项目文档、结构化记录和附件归档 |
 | 投资判断 | 3–5 条高密度快评、1–10 分评分、B/A/S 评级、风险与关键验证问题 |
@@ -68,7 +92,7 @@ domi 可以 mapping 赛道项目与潜在创始人，沿项目页、论文、开
 
 ## 典型使用方式
 
-直接在 domi 客户端中用自然语言描述目标：
+在 Codex 里直接说出目标。涉及录音、外部账号或资料库的任务，先连接对应服务。
 
 ```text
 同步已有 PLAUD 录音，整理纪要、投资判断和跟进事项。
@@ -126,42 +150,52 @@ domi 默认并始终使用本地资料库：SQLite 保存结构化索引，Markd
 
 更完整的边界见 [PRIVACY.md](PRIVACY.md)。
 
-## 推荐安装方式
+## 按需连接资料和服务
 
-普通用户直接安装 [domi Mac 客户端](https://github.com/1DeepSheep/domi/releases/latest)。客户端会安装与当前版本匹配的插件，并在升级时同步更新，无需手动复制 Skills 或修改 Codex 配置。
+| 想做什么 | 如何开始 |
+| --- | --- |
+| 看 BP、整理已有文字稿、准备访谈 | 把材料发到 Codex 对话，说明想要的结果。 |
+| 存档、查项目和人脉 | 已有资料库就沿用原工作区。首次建库可用 [Mac 工作台](https://github.com/1DeepSheep/domi#安装) 完成引导，之后在「设置 → 资料连接」查看位置。日常查询可以关闭工作台。 |
+| 查看近期录音 | 先登录 PLAUD，再问「用 domi 列出最近的录音，先不生成纪要」。 |
+| 定时整理待办或跟踪行业动态 | 在 Codex 单独启用[本机自动化](skills/domi-router/references/standalone.md)。工作台运行时，自动化会跳过工作台负责的刷新。 |
+| 用微信发任务、查进度、收重要提醒 | 在 Mac 上另行[安装并绑定微信](scripts/wechat-bridge/README.md)。主动推送需要本人单独授权。 |
 
-公开安装包同时支持 Apple Silicon 和 Intel Mac。使用前请安装并登录 Codex：
+安装插件不会自动开启定时任务或微信推送。使用微信时请让 Mac 保持登录、联网且不休眠。喜欢用按钮操作、编辑文档或希望自动管理插件版本，也可以使用 [domi 工作台](https://github.com/1DeepSheep/domi/releases/latest)。
 
-```bash
-codex --version
-codex login status
-```
+## 手动安装
 
-Codex 安装与登录说明见 [OpenAI Codex 官方文档](https://developers.openai.com/codex/)。
+以下步骤供 Codex 或熟悉终端的用户参考。已有可用的 domi 插件时跳过安装。先确认本机 Codex 已登录并支持插件。使用本地看板和自动化还需要 Node.js 22.15 或更高版本。
 
-## 不开工作台时使用
-
-在 Codex 中直接说“查看项目库”“查看人脉库”“近期录音”或“任务中心”。分列看板读取当前本地库，显示快照时间。微信使用简短文本，任务编号沿用微信桥接服务。
-
-每日待办、行业动态、录音恢复和水下项目可使用 [本机自动化](skills/domi-router/references/standalone.md)。需要在 Codex 单独启用本机定时任务。安装插件本身不添加计划、不启用微信推送。电脑关机时不会运行。工作台正在运行时，插件定时任务跳过由工作台负责的刷新。
-
-## 独立使用插件（开发者路径）
-
-这个仓库是插件源码根目录，主要供 domi 客户端打包和插件开发使用。需要脱离客户端单独使用时，可以将仓库放入个人插件目录：
+需要 Git 和支持插件的 Codex 命令行工具。将插件源码放到个人目录。若目标目录已存在，先核对内容，保留原有文件。
 
 ```bash
 git clone https://github.com/1DeepSheep/domi-plugin.git ~/plugins/domi
 ```
 
-然后按照 Codex 官方插件规范，把 `domi` 加入 `~/.agents/plugins/marketplace.json` 对应的个人 marketplace，再运行：
+按 [Codex 插件文档](https://developers.openai.com/codex/plugins/build/) 配置 `~/.agents/plugins/marketplace.json`。文件不存在时可使用下方示例。已有文件时只将缺少的 domi 条目合并到 `plugins` 数组，保留原有名称和其他条目。
+
+```json
+{
+  "name": "personal",
+  "interface": { "displayName": "Personal" },
+  "plugins": [
+    {
+      "name": "domi",
+      "source": { "source": "local", "path": "./plugins/domi" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}
+```
+
+执行以下命令。若文件顶层的 `name` 使用其他名称，请将命令中的 `personal` 换成该名称。
 
 ```bash
 codex plugin add domi@personal
 ```
 
-如果个人 marketplace 名称不是 `personal`，请替换为该文件顶层的 `name`。不要使用 `codex plugin install <Git URL>`：当前 Codex CLI 没有这一命令。安装后请新建一个 Codex 任务，以载入新的 Skills。
-
-> 希望开箱即用时，请优先使用 domi 客户端自动管理插件。
+确认安装成功后，在 Codex 中新建对话，试用[第一个示例](#新手从这里开始)。
 
 ## 开发与发布检查
 
@@ -176,5 +210,3 @@ node scripts/public-release-check.cjs --history
 ## License
 
 [Apache License 2.0](LICENSE)
-
-[微信与跨端任务（可选）](scripts/wechat-bridge/README.md)
