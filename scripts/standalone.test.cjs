@@ -15,7 +15,7 @@ const {
 const d = require("./views/data.cjs"),
   { render } = require("./views/render.cjs");
 const { run, brief, recover } = require("./automations/run.cjs");
-const { hour, verifyScan, radarWindow } = require("./automations/settings.cjs");
+const { hour, hash, verifyScan, radarWindow } = require("./automations/settings.cjs");
 const now = new Date(2026, 9, 15, 12, 30).getTime();
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "domi-standalone-"));
@@ -181,33 +181,227 @@ test("podcast requires opted-in source and verified archive", (t) => {
   assert.throws(() => task(["finish", "podcasts", token, "missing"]));
   assert.ok(task(["fail", "podcasts", token]).accepted);
 });
-test("only timely, supported alerts and imminent tasks", () => {
-  const event = { title: "已核实", confidence: 8, importance: 9, publishedAt: now - 1000, eventId: "1" };
-  const items = brief({
-    now,
-    seen: {},
+const morning = Date.parse("2026-10-15T09:10:00+08:00");
+const night = Date.parse("2026-10-16T00:14:00+08:00");
+const todo = { id: "t", priority: "P1", title: "约见项目甲", status: "open" };
+const event = {
+  eventId: "e",
+  title: "首批样机交付",
+  action: "核实客户验收时间",
+  importance: 8,
+  confidence: 7,
+  publishedAt: morning - hour,
+  companies: "项目乙",
+  evidenceStatus: "可观察动作",
+};
+test("only fresh, supported events with a next step; exact tracked names take priority", () => {
+  const inputs = {
+    now: morning,
+    watched: ["项目甲"],
     events: [
       event,
-      { ...event, publishedAt: now - 48 * hour },
-      { ...event, confidence: 2 },
-      { ...event, evidenceStatus: "传闻" },
+      event,
+      { ...event, eventId: "old", publishedAt: morning - 25 * hour },
+      { ...event, eventId: "future", publishedAt: morning + 1 },
+      { ...event, eventId: "weak", confidence: 5 },
+      { ...event, eventId: "rumor", evidenceStatus: "传闻／待核验" },
+      { ...event, eventId: "noop", action: "持续关注" },
+      { ...event, eventId: "missing", action: "" },
+      { ...event, eventId: "related", importance: 6, companies: "项目甲公司" },
+      { ...event, eventId: "direct", importance: 6, companies: "项目丙、 项目甲 " },
     ],
-    tasks: [{ priority: "P1", id: "t", title: "回访" }],
-    candidates: [],
-  });
-  assert.equal(items.length, 3);
+  };
+  const result = brief(inputs);
+  assert.equal(result.batch.length, 2);
+  assert.match(result.text, /^跟踪项目.*\n下一步 · 核实客户验收时间\n重点动态/);
+  assert.equal(brief({ ...inputs, counts: { news: 3 } }).batch.length, 1);
+  assert.equal(brief({ ...inputs, now: night }).text, "");
 });
-test("preview is non-consuming and daily briefing is idempotent", (t) => {
-  const { task } = fixture(t);
+test("both operational notices stay local, including midnight, mixed batches and subsequent checks", (t) => {
+  const { task, c, doc } = fixture(t);
+  const ledger = new SourcingLedger({ ...c, now: () => now });
+  ledger.configure({ settings: { enabled: true, localHour: 0 } });
+  const { token, runId } = task(["claim", "sourcing"]);
+  task(["fail", "sourcing", token, runId]);
+  assert.throws(() => task(["recordings"], { cli: () => ({ items: [{ stage: "generating" }], ok: false }) }));
   const out = [];
   const submit = (e) => {
     out.push(e);
-    return { state: "disabled" };
+    return { state: "pending" };
   };
-  assert.ok(task(["preview"]).count);
-  assert.ok(task(["brief"], { submit }).text);
-  assert.equal(task(["brief"], { submit }).text, "");
+  for (const when of [night, night + 24 * hour, night + 33 * hour]) {
+    const res = task(["brief"], { now: when, submit, active: true });
+    const check = task(["preview"], { now: when, active: true });
+    assert.match(check.issues.join(" "), /部分录音待核对.*水下项目部分来源尚未完成/);
+    assert.equal(res.issues, undefined);
+    assert.equal(res.text, "");
+  }
+  assert.equal(out.length, 0);
+  fs.writeFileSync(doc, renderLedger({ tasks: [todo] }));
+  const opts = { now: night + 34 * hour, submit };
+  const preview = task(["preview"], opts);
+  assert.equal(preview.count, 1);
+  assert.equal(out.length, 0);
+  assert.equal(task(["brief"], opts).text, preview.text);
+  assert.equal(task(["brief"], opts).text, "");
   assert.equal(out.length, 1);
+  assert.equal(out[0].text.match(/约见项目甲/g).length, 1);
+  assert.doesNotMatch(JSON.stringify(out), /PLAUD|来源|待核对|未完成/);
+});
+test("new actionable P2 items between briefings, imminent deadlines, and daily dedupe", (t) => {
+  const { task, doc } = fixture(t);
+  const out = [],
+    submit = (msg) => {
+      out.push(msg.text);
+      return { state: "pending" };
+    };
+  const opts = { now: morning, submit };
+  fs.writeFileSync(doc, renderLedger({ tasks: [todo] }));
+  assert.match(task(["brief"], opts).text, /今日工作/);
+  const createdAt = new Date(morning + 1000).toISOString();
+  const second = {
+    ...todo,
+    priority: "P2",
+    id: "s",
+    title: "复核试点客户",
+    createdAt,
+    suggestedAction: { kind: "review", label: "核实回款", prompt: "私人提示词不可发" },
+  };
+  const tasks = [
+    todo,
+    second,
+    { ...second, id: "old", title: "过往事项", createdAt: new Date(morning - 26 * hour).toISOString() },
+    { ...second, id: "ignored", status: "ignored" },
+    { ...second, id: "done", status: "done" },
+  ];
+  fs.writeFileSync(doc, renderLedger({ tasks }));
+  opts.now += hour;
+  const msg = task(["brief"], opts);
+  assert.match(msg.text, /新待办 · 复核试点客户 · 核实回款/);
+  assert.doesNotMatch(msg.text, /约见|私人|过往/);
+  assert.equal(task(["brief"], opts).text, "");
+  second.dueAt = new Date(night + hour).toISOString();
+  fs.writeFileSync(doc, renderLedger({ tasks }));
+  assert.match(task(["brief"], { now: night, submit }).text, /优先处理.*截止/);
+  assert.equal(task(["brief"], { now: night + 1000, submit }).text, "");
+  assert.equal(out.length, 3);
+});
+test("only unread, verified new records with a concrete next step become leads", () => {
+  const url = "https://example.org/team";
+  const x = {
+    id: "x",
+    name: "团队甲",
+    kind: "team",
+    discoveredAt: morning - 1,
+    stage: "archived",
+    confidence: "high",
+    sources: [{ url }],
+    discoveryFit: { basis: "china_team", sourceUrl: url },
+    intake: { status: "created" },
+    signal: "开放内测",
+    nextAction: "核验试用客户列表",
+  };
+  const candidates = [
+    x,
+    ...[
+      { stage: "excluded" },
+      { confidence: "medium" },
+      { userState: { readAt: morning } },
+      { userState: { disposition: "not_interested" } },
+      { intake: { status: "matched" } },
+      { discoveryFit: { basis: "unverified" } },
+      { nextAction: "待定" },
+      { sources: [] },
+      { discoveredAt: morning - 25 * hour },
+    ].map((extra, i) => ({ ...x, id: String(i), name: "其他" + i, ...extra })),
+  ];
+  const result = brief({ now: morning, candidates });
+  assert.equal(result.batch.length, 1);
+  assert.match(result.text, /新入库项目 · 团队甲 · 开放内测\n下一步 · 核验试用客户列表/);
+  assert.equal(brief({ now: morning, candidates, seen: { [result.batch[0].key]: morning } }).text, "");
+  assert.equal(brief({ now: morning, candidates, counts: { lead: 2 } }).text, "");
+  assert.doesNotMatch(
+    brief({ now: morning, candidates, tasks: [{ ...todo, source: { displayName: x.name } }] }).text,
+    /新入库项目/,
+  );
+});
+test("no hidden prompts or personal contacts, and no truncated item marked as seen", () => {
+  const tasks = Array.from({ length: 8 }, (_, i) => ({
+    ...todo,
+    id: String(i),
+    title: "核验第" + i + "项" + "进度".repeat(40),
+    summary: "test@example.org 13912345678 /tmp/example/private " + "目标".repeat(30),
+    source: { displayName: "示例企业".repeat(8) + i },
+    dueAt: new Date(morning + hour).toISOString(),
+  }));
+  const b = brief({ now: morning, tasks, events: [event] });
+  assert.ok(b.text.length <= 800);
+  assert.doesNotMatch(b.text, /13912345678|test@example|example\/private/);
+  assert.ok(b.remaining > 0);
+  assert.equal(b.text, b.batch.map((x) => x.text).join("\n"));
+  assert.equal(b.batch[0].key, hash("2026-10-15:daily"));
+});
+test("bounded daily notifications defer excess work and keep owner messages free of diagnostics", async (t) => {
+  const { configure, queueAlert, alertPump, alertStatus } = await import("./wechat-bridge/src/alerts.js");
+  const { root, task, doc } = fixture(t);
+  const owner = { accountId: "fixture", ownerUserId: "self" };
+  configure(root, owner, true);
+  const submit = (e) => queueAlert(root, owner, e, morning);
+  const opts = { now: morning, submit, active: true };
+  const cases = Array.from({ length: 7 }, (_, i) => ({
+    ...todo,
+    id: String(i),
+    priority: "P2",
+    title: "约见团队" + i,
+    suggestedAction: { label: "核对演示" },
+    createdAt: new Date(morning - hour).toISOString(),
+  }));
+  fs.writeFileSync(doc, renderLedger({ tasks: cases }));
+  assert.throws(() =>
+    task(["recordings"], {
+      cli: () => {
+        throw Error("fixture");
+      },
+    }),
+  );
+  const first = task(["brief"], opts);
+  assert.equal(first.channel, "pending");
+  assert.equal(first.text.match(/约见团队/g).length, 5);
+  assert.equal(task(["brief"], { ...opts, now: morning + hour }).text, "");
+  const sent = [];
+  const pump = alertPump(
+    root,
+    owner,
+    () => ({ contextToken: "fixture" }),
+    async (req) => sent.push(req),
+    () => morning,
+  );
+  await pump();
+  await pump();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].toUserId, "self");
+  assert.equal(sent[0].item.text_item.text, first.text);
+  assert.doesNotMatch(first.text, /PLAUD|待核对/);
+  assert.equal(alertStatus(root, owner).states.accepted, 1);
+  assert.match(task(["brief"], { ...opts, now: morning + 24 * hour }).text, /今日工作/);
+});
+test("a failed enqueue does not mark the brief as delivered", (t) => {
+  const { task, doc } = fixture(t);
+  fs.writeFileSync(doc, renderLedger({ tasks: [todo] }));
+  const request = () => task(["preview"], { now: morning }).text;
+  const before = request();
+  assert.ok(before);
+  assert.throws(
+    () =>
+      task(["brief"], {
+        now: morning,
+        submit() {
+          throw Error("offline");
+        },
+      }),
+    /offline/,
+  );
+  assert.equal(request(), before);
 });
 test("WeChat requires current owner consent, deduplicates, never replays uncertain sends", async (t) => {
   const { configure, queueAlert, alertPump, alertStatus } = await import("./wechat-bridge/src/alerts.js");
@@ -374,7 +568,7 @@ test("an unreadable optional ledger does not stop radar or imply zero tasks", (t
   const plan = task(["plan"]);
   assert.ok(plan.due.includes("radar"));
   assert.ok(plan.issues.length);
-  const { text } = task(["preview"]);
+  const { text, issues } = task(["preview"]);
   assert.doesNotMatch(text, /没有未完成待办|新增线索 0/);
-  assert.match(text, /无法读取/);
+  assert.match(issues.join(" "), /待办文件暂时不可读/);
 });

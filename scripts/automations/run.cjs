@@ -30,56 +30,7 @@ const generation = new Set([
   "failed",
   "uploaded",
 ]);
-const clip = (s) => db.clean(s).replace(/\s+/g, " ").slice(0, 78);
-function brief({ tasks, events, candidates, now, seen, issues = [], watched = [] }) {
-  const day = db.time(now).slice(0, 10),
-    items = [];
-  const push = (key, text) => {
-    if (!seen[hash(key)]) items.push({ key: hash(key), text });
-  };
-  const important = events.filter(
-    (e) =>
-      e.publishedAt <= now &&
-      e.publishedAt > now - 24 * hour &&
-      e.confidence >= 6 &&
-      !/传闻|未核|待核/.test(e.evidenceStatus) &&
-      (e.importance >= 9 ||
-        watched.some(
-          (n) =>
-            n.length >= 2 &&
-            String(e.companies)
-              .split(/[、,，;；\n]/)
-              .includes(n),
-        )),
-  );
-  for (const t of (tasks || []).filter(
-    (t) => t.priority === "P1" && (!t.dueAt || Date.parse(t.dueAt) <= now + 24 * hour),
-  )) {
-    push("due:" + t.id + ":" + t.dueAt, "优先处理 · " + clip(t.title));
-  }
-  for (const e of important) push("event:" + e.eventId, "重点动态 · " + clip(e.title));
-  for (const msg of issues) push(day + ":issue:" + msg, clip(msg));
-  if (db.time(now).slice(11, 13) >= "09") {
-    const recent = candidates?.filter((x) => x.discoveredAt > now - 24 * hour && x.stage !== "excluded");
-    const lines = tasks
-      ?.slice(0, 3)
-      .map(
-        (t, i) => i + 1 + ". " + clip(t.title) + (t.dueAt ? " · 截止 " + db.time(t.dueAt).slice(0, 10) : ""),
-      );
-    push(
-      day + ":daily",
-      [
-        "domi 今日工作 · " + day,
-        lines ? lines.join("\n") || "当前没有未完成待办" : "待办暂时无法读取",
-        (recent ? "近 24 小时新增线索 " + recent.length + " 条，" : "") +
-          "重点动态 " +
-          important.length +
-          " 条",
-      ].join("\n"),
-    );
-  }
-  return items;
-}
+const { brief } = require("./work-brief.cjs");
 function recover(c, cli = db.plaud) {
   const q = cli(c, "queue");
   if (!q.items.some((x) => generation.has(x.stage))) return { ready: 0, submitted: 0, checked: 0 };
@@ -177,7 +128,7 @@ function run(c, args, { now = Date.now(), active = workbench(), cfg = settings(c
         tasks = [];
       try {
         const s = ledger.snapshot();
-        candidates = s.candidates;
+        candidates = s.settings.enabled ? s.candidates : [];
         if (s.settings.enabled && ["failed", "partial"].includes(s.run.status))
           issues.push("水下项目部分来源尚未完成，已保留已核实线索。");
       } catch {
@@ -202,28 +153,30 @@ function run(c, args, { now = Date.now(), active = workbench(), cfg = settings(c
           .all()
           .map((x) => x.name),
       );
-      const items = brief({
-        issues,
+      const day = db.time(now).slice(0, 10);
+      const counts = state.alertCounts?.day === day ? state.alertCounts : { day };
+      const { batch, text, remaining } = brief({
         tasks,
         events: db.news(c, now),
         candidates,
         now,
         seen: state.seen,
         watched,
+        counts,
       });
-      const daily = items.filter((i) => i.text.startsWith("domi 今日工作"));
-      const batch = [...daily, ...items.filter((i) => !daily.includes(i)).slice(0, 4)];
-      const text = batch
-        .map((x) => x.text)
-        .join("\n")
-        .slice(0, 800);
-      if (cmd === "preview" || !batch.length)
-        return { text, preview: cmd === "preview", count: batch.length };
+      // Diagnostics stay local even in a mixed batch, and never consume work slots.
+      const result = { text, preview: cmd === "preview", count: batch.length, remaining };
+      if (result.preview && issues.length) result.issues = issues;
+      if (result.preview || !batch.length) return result;
       const delivery = submit({ key: hash(repositoryIdentity + batch.map((x) => x.key).join("")), text });
-      for (const entry of batch) state.seen[entry.key] = now;
+      for (const { key, aliases, quota } of batch) {
+        for (const k of [key, ...aliases]) state.seen[k] = now;
+        if (quota) counts[quota] = (counts[quota] || 0) + 1;
+      }
+      state.alertCounts = counts;
       for (const [k, t] of Object.entries(state.seen)) if (t < now - 31 * 24 * hour) delete state.seen[k];
       write();
-      return { text, channel: delivery.state, remaining: items.length - batch.length };
+      return { ...result, channel: delivery.state };
     }
     if (active && cmd !== "finish" && cmd !== "fail") return { claimed: false, reason: "workbench_active" };
     if (cmd === "recordings") {
