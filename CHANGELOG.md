@@ -1,6 +1,6 @@
 # Changelog
 
-## 7.0.30 — Unreleased
+## 7.0.30 — 2026-12-21
 
 - Set up a local domi workspace and SQLite database during guided installation or first library use in Codex. Reuse existing settings and protect unmatched files from accidental reinitialization.
 
