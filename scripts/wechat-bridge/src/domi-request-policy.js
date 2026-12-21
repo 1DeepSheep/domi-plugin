@@ -422,7 +422,7 @@ export function domiWechatRoutingPolicyFor(options = {}) {
   return [
     "DOMI_WECHAT_ROUTING_POLICY_V1",
     routeRule,
-    "业务路由必须选择 domi-managed 插件中带 $domi: 前缀的 Skill；禁止用无前缀或 ~/.codex/skills 下的同名全局副本替代。所选 domi Skill 明确要求时，可以把通用工具或执行型 Skill 作为下游工具使用，但不得让它取代 domi 的业务规则与质量门。若所需 domi Skill 不可用，明确报告并停止，不得静默降级。",
+    "业务路由必须选择当前已启用的 domi 插件中带 $domi: 前缀的 Skill；禁止用无前缀或 ~/.codex/skills 下的同名全局副本替代。所选 domi Skill 明确要求时，可以把通用工具或执行型 Skill 作为下游工具使用，但不得让它取代 domi 的业务规则与质量门。若所需 domi Skill 不可用，明确报告并停止，不得静默降级。",
     diagnosticRule,
     "用户当前消息是本轮意图的最高优先级；可沿用同一任务的事实上下文，但不得重复上一轮动作或把旧 workflow 标签当成当前命令。",
     "质量门保持不变：不得降低研究深度、证据覆盖、可追溯性、判断质量、交付完整度或 QA；同一 Skill/reference 本任务只读取一次，确定性检查应批量执行。",

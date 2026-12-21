@@ -1701,6 +1701,20 @@ async function main() {
   const localConfig = path.join(os.homedir(),'Library','Application Support','domi','domi-plugin-config.json');
   if (!process.env.DOMI_CONFIG_PATH && fs.existsSync(localConfig)) process.env.DOMI_CONFIG_PATH=localConfig;
   if (command !== 'capabilities') ensurePlaudSyncEnabled();
+  if (command === 'rename') {
+    if (!process.env.DOMI_CONFIG_PATH || JSON.parse(fs.readFileSync(process.env.DOMI_CONFIG_PATH, 'utf8')).plaudConnectionMode !== 'enabled')
+      throw Error('请先确认开启 PLAUD 连接。');
+    if (args.length !== 3) throw Error('请提供录音标识、原标题及新标题。');
+    const result = await withClient(client => require('./rename.cjs').rename(client, ...args), plaudCommandClientOptions('rename'));
+    withStateWriteLock(() => {
+      const state = loadState();
+      if (Object.hasOwn(state.records, result.fileId)) {
+        state.records[result.fileId].fileName = result.fileName;
+        writeStateUnlocked(state);
+      }
+    });
+    return printJson(result);
+  }
   if (command === 'recent') return recent(positiveInt(args[0],20,'limit',99),Number(args[1] || 0));
   if (command === 'doctor') return doctor(args[0]);
   if (command === 'login') return login(args[0]);

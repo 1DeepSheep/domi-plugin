@@ -168,6 +168,10 @@ Work alerts focus on up to three daily priorities, new leads, and updates with s
 
 Installing the plugin leaves schedules and WeChat alerts off by default. For WeChat, keep your Mac signed in, online, and awake. The [domi Mac app](https://github.com/1DeepSheep/domi/releases/latest) also offers dedicated controls, document editing, and managed plugin updates.
 
+## Standalone controls
+
+Ask Codex to test local reads and writes, set the industries and public sources you follow, or search indexed Markdown and text with file and line references. A new profile does not start scheduled work or grant access to external accounts. [Standalone commands](skills/domi-router/references/local-tools.md) cover optional recording discovery, reversible removal, moved folders and signed personal plugin updates. Optional daily snapshots cover the database, todo ledger and standalone settings. Keep a separate backup of original files.
+
 ## Manual installation
 
 These steps are for Codex or anyone comfortable with a terminal. If domi is already enabled, run `sh scripts/setup-library.sh` from the active plugin root to verify or prepare the library. Check that you are signed in to Codex and that your local version supports plugins. Setup, local dashboards and automations require Node.js 22.15 or later with SQLite. Setup also checks for Codex's bundled Node.js.

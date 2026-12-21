@@ -12,6 +12,7 @@ node <plaud-cli> logout [chrome|tabbit]
 node <plaud-cli> recent [limit] [offset]
 node <plaud-cli> status [limit]
 node <plaud-cli> pending [limit]
+node <plaud-cli> rename <fileId> <expectedTitle> <newTitle>
 node <plaud-cli> queue
 node <plaud-cli> verify <fileId>
 node <plaud-cli> sync-pending [count] [outDir] [timeoutSec] [pollSec]

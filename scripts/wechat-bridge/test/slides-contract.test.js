@@ -95,3 +95,16 @@ test("Slides contract requires the full standalone templates, recipes and audit 
   assert.equal(result.ok, false);
   assert.match(result.error, /缺少独立 slides Skill/);
 });
+
+test("personal install uses only enabled cache and ignores stale managed resources", t => {
+  const {homeDir,pluginRoot}=fixture(t);
+  const config=path.join(homeDir,".codex","config.toml");
+  fs.writeFileSync(config,'[plugins."domi@domi-managed"]\nenabled = false\n[plugins."domi@personal"]\nenabled = true\n');
+  const verify=()=>verifyDomiInvestmentSlidesContract({homeDir,environment:{}});
+  assert.equal(verify().ok,false);
+  const cached=path.join(homeDir,".codex","plugins","cache","personal","domi","7.0.32");
+  fs.cpSync(pluginRoot,cached,{recursive:true});
+  assert.equal(verify().root,cached);
+  fs.appendFileSync(config,'[plugins."domi@other"]\nenabled = true\n');
+  assert.equal(verify().ok,false);
+});

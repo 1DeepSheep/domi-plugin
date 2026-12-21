@@ -1502,12 +1502,21 @@ async function main() {
     throw Object.assign(new Error("已有资料库配置，首次建库不能更改原保存位置。"), { code: "workspace_conflict" });
   }
   if (setup || (resource === "config" && action === "get")) {
+    let standalone;
     if (setup && !config.legacyFeishuPrimary) {
       verifyWorkspace(config, SCHEMA_VERSION);
+      // Optional settings must not prevent opening a verified investment library.
+      try {
+        const cfg = require("./automations/settings.cjs").settings(config, {});
+        standalone = { prepared: true, followed: cfg.domains.length, sources: cfg.sources.length,
+          recordings: cfg.recordings, suggestedDomains: cfg.suggestedDomains };
+      } catch {
+        standalone = { prepared: false, issue: "请检查行业设置和原信源文件，资料库已保留。" };
+      }
     }
     process.stdout.write(`${JSON.stringify({
       ok: true,
-      ...(setup ? { created } : {}),
+      ...(setup ? { created, standalone } : {}),
       backend: config.backend,
       configPath: config.configPath,
       localLibraryDir: config.materialDir,

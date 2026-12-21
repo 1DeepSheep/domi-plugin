@@ -19,6 +19,10 @@ scripts/plaud.js
 
 使用 `node <resolved-script-path> <command> ...` 调用。需要完整参数说明时读取 [references/commands.md](references/commands.md)。
 
+## 插件独立使用
+
+首次连接或变更开关，按[本机工具](../domi-router/references/local-tools.md)执行。未配置时先引导本人登录。仅当本人明确要求改名时，刷新列表核对账号、唯一 fileId 和原标题，再调用 `rename <fileId> <原标题> <新标题>`。参数独立传递，回读未确认先刷新，禁止重放。
+
 ## 用户设置守卫
 
 运行任何 PLAUD 命令前，先读取环境变量 `DOMI_CONFIG_PATH` 指向的 JSON 配置（只读取，不在输出中打印配置内容）：
