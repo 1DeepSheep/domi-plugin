@@ -113,6 +113,23 @@ test("concurrent new sessions publish just one complete configuration", async t 
   assert.equal(fs.readdirSync(support).some(s => s.includes("init")), false);
 });
 
+test("setup and init wait for a short exclusive SQLite lock before their first query", async t => {
+  const { env, db, run } = fixture(t);
+  assert.equal(run("setup").created, true);
+  for (const command of ["setup", "init"]) {
+    const writer = new DatabaseSync(db);
+    writer.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE");
+    const release = setTimeout(() => writer.close(), 350);
+    try {
+      const result = await promisify(execFile)(process.execPath, [gateway, command], { env, timeout: 8000 });
+      assert.equal(JSON.parse(result.stdout).ok, true);
+    } finally {
+      clearTimeout(release);
+      if (writer.isOpen) writer.close();
+    }
+  }
+});
+
 test("old Feishu config is recognized without creating a parallel local database", t => {
   const { run, legacy, config, root } = fixture(t);
   fs.mkdirSync(legacy, { recursive: true });

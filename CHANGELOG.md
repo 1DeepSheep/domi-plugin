@@ -1,5 +1,9 @@
 # Changelog
 
+## 7.0.31 — 2026-12-21
+
+- Wait for brief SQLite locks before checking a newly created library or setting the journal mode when multiple sessions start together.
+
 ## 7.0.30 — 2026-12-21
 
 - Set up a local domi workspace and SQLite database during guided installation or first library use in Codex. Reuse existing settings and protect unmatched files from accidental reinitialization.
