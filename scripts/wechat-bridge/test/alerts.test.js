@@ -208,8 +208,10 @@ test("older waiting alert does not block the queue, and late work expires before
   const f = fixture(t);
   f.replies.push({ ret: -2 });
   await f.pump()();
-  queueAlert(f.root, f.credentials, { key: "second", text: "follow-up" });
-  queueAlert(f.root, f.credentials, { key: "late", text: "expired", expires: Date.now() - 1 });
+  const time = f.read().checked;
+  queueAlert(f.root, f.credentials, { key: "second", text: "follow-up" }, time);
+  queueAlert(f.root, f.credentials, { key: "late", text: "expired", expires: time + 60000 }, time);
+  f.advance(1);
   await f.pump()();
   await f.pump()();
   assert.equal(f.requests.length, 2);
