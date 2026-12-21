@@ -289,11 +289,12 @@ class DomiRepository {
     fs.mkdirSync(path.dirname(this.databasePath), { recursive: true, mode: 0o700 });
     ensureLocalWorkspace(this.libraryDir);
     this.database = new DatabaseSync(this.databasePath);
+    // Setting the journal mode itself needs access to the database.
+    this.database.exec("PRAGMA busy_timeout = 5000");
     this.database.function("domi_normalize", { deterministic: true }, normalizedName);
     this.database.exec("PRAGMA journal_mode = WAL");
     this.database.exec("PRAGMA synchronous = NORMAL");
     this.database.exec("PRAGMA foreign_keys = ON");
-    this.database.exec("PRAGMA busy_timeout = 5000");
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS repository_meta (
         key TEXT PRIMARY KEY,

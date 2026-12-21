@@ -106,6 +106,8 @@ function verifyWorkspace({ libraryDir, databasePath }, expectedVersion) {
   }
   const db = new DatabaseSync(databasePath, { readOnly: true });
   try {
+    // The first WAL reader can briefly hold the recovery lock after publication.
+    db.exec("PRAGMA busy_timeout = 5000");
     const schema = db.prepare("SELECT value FROM repository_meta WHERE key = 'schema_version'").get();
     if (Number(schema?.value) !== expectedVersion) conflict("资料库版本与当前插件不匹配，请核对插件和资料库版本。");
     for (const table of ["projects", "people", "news_events", "documents"]) {
