@@ -19,64 +19,9 @@ const CANONICAL_PROJECT_TAXONOMY = require("./investment-taxonomy.json");
 const SCHEMA_VERSION = 7;
 const PERSON_INTERACTION_NAME_PATTERN = /(?:交流|纪要|会议|访谈|沟通|会面|电话|路演|聊天)/i;
 const PERSON_RESEARCH_NAME_PATTERN = /(?:研究|调研|人物画像|背景|背调|资料|分析|profile)/i;
-const LOCAL_TODO_DOCUMENT_NAME = "0.待办事项.md";
-const LOCAL_TODO_DOCUMENT_CONTENT = `# 待办事项
-
-> 本文档用于 domi 本地待办事项维护。初始化和升级不会覆盖已有内容。
-
-## 关键节点
-
-## 新入库约见
-
-## 人脉跟进
-
-## 项目跟踪
-
-<pre lang="json" caption="domi-task-board-v1"><code>{
-  "schemaVersion": 1,
-  "updatedAt": "1970-01-01T00:00:00.000Z",
-  "tasks": []
-}</code></pre>
-`;
-const LOCAL_LIBRARY_DIRECTORIES = Object.freeze([
-  "1.行业研究",
-  "2.行业动态",
-  "3.项目库",
-  "4.人脉库"
-]);
-
-function ensureLocalWorkspace(libraryDir) {
-  fs.mkdirSync(libraryDir, { recursive: true });
-  const todoDocumentPath = path.join(libraryDir, LOCAL_TODO_DOCUMENT_NAME);
-  try {
-    fs.writeFileSync(todoDocumentPath, LOCAL_TODO_DOCUMENT_CONTENT, {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600
-    });
-  } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-    const stat = fs.lstatSync(todoDocumentPath);
-    if (!stat.isFile()) {
-      throw new Error(`${LOCAL_TODO_DOCUMENT_NAME} 已存在，但不是普通文件。`);
-    }
-  }
-  for (const directory of LOCAL_LIBRARY_DIRECTORIES) {
-    fs.mkdirSync(path.join(libraryDir, directory), { recursive: true });
-  }
-  return todoDocumentPath;
-}
-
-function defaultConfigPath(homeDir = os.homedir(), exists = fs.existsSync) {
-  const applicationSupport = path.join(homeDir, "Library", "Application Support");
-  const current = path.join(applicationSupport, "domi", "domi-plugin-config.json");
-  const legacy = path.join(
-    applicationSupport,
-    String.fromCodePoint(0x8c46, 0x7c73),
-    "domi-plugin-config.json"
-  );
-  return !exists(current) && exists(legacy) ? legacy : current;
-}
+const {
+  defaultConfigPath, ensureLocalWorkspace, LOCAL_TODO_DOCUMENT_NAME, prepareWorkspace, verifyWorkspace, workspaceRoot
+} = require("./workspace-setup.cjs");
 
 function fail(message, code = "repository_error", details = {}) {
   process.stdout.write(`${JSON.stringify({ ok: false, code, error: message, ...details })}\n`);
@@ -90,10 +35,17 @@ function resolveHomePath(value) {
 
 function readConfig() {
   const configPath = resolveHomePath(process.env.DOMI_CONFIG_PATH || defaultConfigPath());
-  if (!fs.existsSync(configPath)) {
-    throw new Error("没有找到 domi 本地资料库配置。请先在 domi“设置 → 资料连接”中选择本地工作区目录。");
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw Object.assign(new Error("尚未配置资料库。可在 Codex 中说「用 domi 初始化本地资料库」。"),
+        { code: "workspace_unconfigured" });
+    }
+    if (error instanceof SyntaxError) throw new Error("资料库配置格式有误，请检查原配置。未创建新库。");
+    throw error;
   }
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const materialDir = resolveHomePath(config.localLibraryDir || config.oneDriveProjectDir);
   const repositoryDir = resolveHomePath(config.localRepositoryDir);
   // New and migrated users use the local repository. Existing users whose
@@ -329,7 +281,7 @@ function readPayload(flags) {
 class DomiRepository {
   constructor(config) {
     if (!config.libraryDir || !config.databasePath) {
-      throw new Error("本地资料库缺少目录或数据库路径。请回到 domi 设置重新保存资料连接。");
+      throw new Error("原资料库配置缺少工作区或数据库路径，请核对原配置。未创建新库。");
     }
     this.config = { ...config, backend: "local" };
     this.libraryDir = path.resolve(config.libraryDir);
@@ -440,6 +392,69 @@ class DomiRepository {
       );
       CREATE INDEX IF NOT EXISTS idx_repository_tombstones_source
         ON repository_tombstones(entity_type, source_path);
+      -- Keep the desktop v7 tables available on first open, including read-only views.
+      CREATE TABLE IF NOT EXISTS custom_taxonomy (
+        id TEXT PRIMARY KEY,
+        parent_domain TEXT NOT NULL,
+        name TEXT NOT NULL,
+        normalized_name TEXT NOT NULL UNIQUE,
+        source TEXT NOT NULL DEFAULT 'user',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_custom_taxonomy_parent
+        ON custom_taxonomy(parent_domain, name);
+      CREATE TABLE IF NOT EXISTS classification_reviews (
+        project_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL DEFAULT 'pending',
+        suggested_domain TEXT NOT NULL DEFAULT '',
+        suggested_subdomains_json TEXT NOT NULL DEFAULT '[]',
+        confidence REAL NOT NULL DEFAULT 0,
+        reason TEXT NOT NULL DEFAULT '',
+        previous_domain TEXT NOT NULL DEFAULT '',
+        previous_subdomains_json TEXT NOT NULL DEFAULT '[]',
+        deferred_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_classification_reviews_status
+        ON classification_reviews(status, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS repository_mutations (
+        mutation_id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        changes_sha256 TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_repository_mutations_record
+        ON repository_mutations(entity_type, record_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS repository_materializations (
+        entity_type TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        mutation_id TEXT NOT NULL,
+        source_path TEXT NOT NULL DEFAULT '',
+        target_path TEXT NOT NULL DEFAULT '',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        enqueued_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (entity_type, record_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_repository_materializations_updated
+        ON repository_materializations(updated_at ASC, entity_type, record_id);
+      CREATE TABLE IF NOT EXISTS document_migrations (
+        source_path TEXT NOT NULL,
+        target_space_id TEXT NOT NULL,
+        source_sha256 TEXT NOT NULL DEFAULT '',
+        target_document_id TEXT NOT NULL DEFAULT '',
+        target_node_token TEXT NOT NULL DEFAULT '',
+        target_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT NOT NULL DEFAULT '',
+        migrated_at INTEGER NOT NULL,
+        PRIMARY KEY (source_path, target_space_id)
+      );
       INSERT INTO repository_meta (key, value, updated_at)
         VALUES ('schema_version', '${SCHEMA_VERSION}', unixepoch('now') * 1000)
         ON CONFLICT(key) DO UPDATE SET
@@ -1467,10 +1482,31 @@ function queryFlags(flags) {
 async function main() {
   const { positional, flags } = parseArguments(process.argv.slice(2));
   const [resource = "config", action = "get"] = positional;
+  const setup = resource === "setup";
+  const initialize = resource === "init";
+  const parent = resolveHomePath(flags.parent);
+  let created = false;
+  if (setup || initialize) {
+    if (positional.length !== 1 || Object.keys(flags).some(key => key !== "parent")
+      || (flags.parent !== undefined && !path.isAbsolute(parent))) {
+      throw new Error("初次建库可用 --parent 指定已有文件夹的绝对路径。");
+    }
+    created = prepareWorkspace({
+      configPath: resolveHomePath(process.env.DOMI_CONFIG_PATH || defaultConfigPath()),
+      parent, DomiRepository, schemaVersion: SCHEMA_VERSION
+    });
+  }
   const config = readConfig();
-  if (resource === "config" && action === "get") {
+  if ((setup || initialize) && parent && (config.legacyFeishuPrimary || config.libraryDir !== workspaceRoot(parent))) {
+    throw Object.assign(new Error("已有资料库配置，首次建库不能更改原保存位置。"), { code: "workspace_conflict" });
+  }
+  if (setup || (resource === "config" && action === "get")) {
+    if (setup && !config.legacyFeishuPrimary) {
+      verifyWorkspace(config, SCHEMA_VERSION);
+    }
     process.stdout.write(`${JSON.stringify({
       ok: true,
+      ...(setup ? { created } : {}),
       backend: config.backend,
       configPath: config.configPath,
       localLibraryDir: config.materialDir,

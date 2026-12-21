@@ -5,7 +5,7 @@ description: domi 的总控路由与工作流编排器。查看项目库、人�
 
 # domi Router
 
-浏览资料库、看板、录音清单或执行已授权的本机定时任务，按需读取 [独立使用](references/standalone.md)。
+安装后准备资料库、浏览资料库、看板、录音清单或执行已授权的本机定时任务，按需读取 [独立使用](references/standalone.md)。
 
 仅在用户要求微信联动、统一任务中心、并行派发、跟进或控制已编号执行任务时读取 [跨端任务](references/task-center.md)。它与投资待办事项分开。只查看最近录音时走 plaud 的只读 recent，禁止自动批量处理。
 
@@ -19,6 +19,7 @@ Router 只负责四件事：识别用户意图、锁定授权与资料库后端�
 
 首次需要读取内部资料或进入写入阶段前，采用 `domi:investment-mgmt`，完整读取其 `references/storage-backends.md`，运行 `config get` 并在本任务内锁定 `repositoryBackend`：
 
+- 仅在返回 `workspace_unconfigured` 时按该文件的首次建库流程处理。用户直接要求初始化时也走该流程，不需要工作台。
 - `local`：SQLite、Markdown 与本地附件目录是权威资料库；已连接飞书可作为窄范围只读参考。
 - `legacy_feishu_primary`：再完整读取 `investment-mgmt/references/legacy-feishu-primary.md`，继续既有 Base／Wiki／本地材料唯一主库链路；禁止并行写本地主库。
 

@@ -926,8 +926,10 @@ test("industry refresh respects confirmed custom subdomains and live writer leas
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "domi-overview-custom-"));
   const repository = new DomiRepository({ libraryDir: path.join(root, "library"), databasePath: path.join(root, "repo.sqlite") });
   t.after(() => { repository.close(); fs.rmSync(root, { recursive: true, force: true }); });
-  repository.database.exec("CREATE TABLE custom_taxonomy(parent_domain TEXT, name TEXT)");
-  repository.database.prepare("INSERT INTO custom_taxonomy VALUES (?, ?)").run("AI", "经确认的新子行业");
+  repository.database.prepare(`
+    INSERT INTO custom_taxonomy (id, parent_domain, name, normalized_name, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run("test", "AI", "经确认的新子行业", "经确认的新子行业", 1, 1);
   const result = repository.refreshIndustryOverviews();
   assert.ok(result.entries.some(entry => entry.domain === "AI" && entry.subdomain === "经确认的新子行业"));
   const suffix = crypto.createHash("sha256").update(path.resolve(repository.libraryDir)).digest("hex").slice(0, 16);
