@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.0.29 — 2026-12-21
+
+- Prioritize actionable owner briefings and keep recording and discovery diagnostics out of WeChat.
+- Separate Codex display history from delivery receipts. Retry connection failures with backoff, resume rejected sessions on owner activity and hold uncertain sends for explicit recovery.
+- Keep historical interruptions out of the default WeChat task list while retaining lookup by ID.
+
 ## 7.0.28 — 2026-12-17
 
 - Show project and people fields in searchable tables. Add read-only industry, news, discovery, todo, recording and task views.

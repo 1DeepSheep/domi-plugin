@@ -22,3 +22,5 @@ Every public root commit and release candidate must pass both the current-tree a
 ## Optional WeChat bridge
 
 Installing the plugin does not sign in to WeChat or start a background process. The optional user launch agent accesses the paired owner's messages and attachments through iLink. Task inputs go to the configured Codex runtime and its enabled tools. The local queue shares task titles, status and results with the same OS account. The owner can request results from WeChat. Local submissions do not automatically push results. Keep credentials, task snapshots, attachments and logs private. Local state and runtime dependencies are excluded from the public release.
+
+When the owner enables proactive alerts, the private local outbox retains pending or unconfirmed text for recovery. The bridge clears the payload on acceptance, final rejection or expiry (at most 12 hours, cleaned on the next bridge check), and discards queued text after authorization changes. Delivery records retain status and sanitized reason codes for up to 31 days. An ambiguous request is never retried without an explicit owner command.

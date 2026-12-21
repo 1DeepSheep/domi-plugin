@@ -160,6 +160,8 @@ domi 默认并始终使用本地资料库：SQLite 保存结构化索引，Markd
 | 定时整理待办或跟踪行业动态 | 在 Codex 单独启用[本机自动化](skills/domi-router/references/standalone.md)。工作台运行时，自动化会跳过工作台负责的刷新。 |
 | 用微信发任务、查进度、收重要提醒 | 在 Mac 上另行[安装并绑定微信](scripts/wechat-bridge/README.md)。主动推送需要本人单独授权。 |
 
+工作提醒会优先列出当天最重要的三件事、新项目线索和有具体下一步的动态。若没收到提醒，向机器人发送 `/状态` 刷新会话。详见[微信提醒恢复说明](scripts/wechat-bridge/README.md#工作提醒没收到怎么办)。
+
 安装插件不会自动开启定时任务或微信推送。使用微信时请让 Mac 保持登录、联网且不休眠。喜欢用按钮操作、编辑文档或希望自动管理插件版本，也可以使用 [domi 工作台](https://github.com/1DeepSheep/domi/releases/latest)。
 
 ## 手动安装

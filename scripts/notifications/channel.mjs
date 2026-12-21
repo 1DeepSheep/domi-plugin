@@ -2,6 +2,9 @@ import { configure, alertStatus, queueAlert } from "../wechat-bridge/src/alerts.
 import { readJson, STATE_DIR, CREDENTIALS_PATH } from "../wechat-bridge/src/state.js";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+export function status() {
+  return alertStatus(STATE_DIR, readJson(CREDENTIALS_PATH, null));
+}
 export function submit(event) {
   const c = readJson(CREDENTIALS_PATH, null);
   return queueAlert(STATE_DIR, c, event);
