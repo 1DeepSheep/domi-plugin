@@ -18,19 +18,38 @@ function workbench() {
   if (result.status !== 0 && result.status !== 1) throw Error("无法确认工作台是否在运行，暂停自动执行。");
   return result.status === 0;
 }
-function settings(c) {
-  const dir = path.dirname(c.configPath);
+const prefsStore = require("./preferences.cjs");
+function settings(c, patch) {
+  let desktop,
+    unavailable = false;
+  try {
+    desktop = desktopConfig(c);
+  } catch (e) {
+    if (e.code === "WORKSPACE_MISMATCH" || !fs.existsSync(prefsStore.location(c))) throw e;
+    // Keep the last confirmed scope only. Never infer new podcast processing permission.
+    unavailable = true;
+    desktop = null;
+  }
+  const cfg =
+    patch === undefined ? prefsStore.effective(c, desktop) : prefsStore.configure(c, desktop, patch);
   const prefs = JSON.parse(fs.readFileSync(c.configPath, "utf8"));
+  return {
+    ...cfg,
+    unavailable,
+    recordings: prefs.plaudConnectionMode === "enabled",
+    watchlist: path.join(path.dirname(c.configPath), "investment-radar", "priority-watchlist.md"),
+  };
+}
+function desktopConfig(c) {
+  const dir = path.dirname(c.configPath);
   const cfg = {
     domains: [],
     sources: [],
     podcasts: [],
     watermarks: {},
-    recordings: prefs.plaudConnectionMode === "enabled",
-    watchlist: path.join(dir, "investment-radar", "priority-watchlist.md"),
   };
   const file = path.join(dir, "domi.sqlite3");
-  if (!fs.existsSync(file)) return cfg;
+  if (!fs.existsSync(file)) return null;
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec("PRAGMA query_only=ON; PRAGMA busy_timeout=3000");
@@ -52,13 +71,17 @@ function settings(c) {
       "localRepositoryDir",
       "localLibraryDir",
     ]);
-    if (runtime.localDatabasePath && path.resolve(runtime.localDatabasePath) !== path.resolve(c.databasePath))
-      throw Error("资料库与定时任务设置不匹配。");
+    if (
+      (runtime.localDatabasePath &&
+        path.resolve(runtime.localDatabasePath) !== path.resolve(c.databasePath)) ||
+      (runtime.localRepositoryDir && path.resolve(runtime.localRepositoryDir) !== path.resolve(c.libraryDir))
+    )
+      throw Object.assign(Error("资料库与定时任务设置不匹配。"), { code: "WORKSPACE_MISMATCH" });
     // Preserve the desktop scheduler identity, including the unexpanded material path.
     if (runtime.localDatabasePath && runtime.localRepositoryDir === c.libraryDir) {
       cfg.schedulerIdentity = identity({ ...c, materialDir: runtime.localLibraryDir });
     }
-    const allowed = ["AI", "半导体", "智能出行", "前沿科技", "具身智能&机器人", "消费", "生物医药"];
+    const allowed = prefsStore.domains;
     cfg.domains = [
       ...new Set(JSON.parse(runtime.radarFollowedDomains || "[]").filter((x) => allowed.includes(x))),
     ];

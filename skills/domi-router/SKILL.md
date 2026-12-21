@@ -5,6 +5,8 @@ description: domi 的总控路由与工作流编排器。查看项目库、人�
 
 # domi Router
 
+初始化或诊断插件、调整独立配置、检索正文、修复索引、备份或恢复档案时读取[本机工具](references/local-tools.md)。
+
 安装后准备资料库、浏览资料库、看板、录音清单或执行已授权的本机定时任务，按需读取 [独立使用](references/standalone.md)。
 
 仅在用户要求微信联动、统一任务中心、并行派发、跟进或控制已编号执行任务时读取 [跨端任务](references/task-center.md)。它与投资待办事项分开。只查看最近录音时走 plaud 的只读 recent，禁止自动批量处理。

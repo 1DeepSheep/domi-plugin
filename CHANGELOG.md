@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.0.32 — 2026-12-21
+
+- Configure watch domains and sources without a desktop database. Verify a local installation, check signed updates and preserve existing preferences.
+- Search indexed text, check duplicate documents, repair moved folders, undo record removal and export verified local snapshots.
+- Add opt-in recording discovery and verified title changes. Support enabled personal or managed Codex installations in the WeChat bridge.
+
 ## 7.0.31 — 2026-12-21
 
 - Wait for brief SQLite locks before checking a newly created library or setting the journal mode when multiple sessions start together.

@@ -29,16 +29,18 @@ function completeSlidesRoot(root) {
   ));
 }
 
-function managedDomiEnabled(homeDir) {
+function enabledMarkets(homeDir) {
   const configPath = path.join(homeDir, ".codex", "config.toml");
-  if (!fs.existsSync(configPath)) return false;
-  const config = fs.readFileSync(configPath, "utf8");
-  const section = config.match(/\[plugins\."domi@domi-managed"\]([\s\S]*?)(?=\n\[|$)/)?.[1] || "";
-  return /^\s*enabled\s*=\s*true\s*$/m.test(section);
+  if (!fs.existsSync(configPath)) return [];
+  const sections = fs.readFileSync(configPath, "utf8").split(/(?=^\s*\[)/m);
+  return sections.flatMap(section => {
+    const match = section.match(/^\s*\[plugins\.["']domi@([a-zA-Z0-9_-]+)["']\]\s*(?:#.*)?$/m);
+    return match && /^\s*enabled\s*=\s*true\s*(?:#.*)?$/m.test(section) ? [match[1]] : [];
+  });
 }
 
-function cachedPluginRoots(homeDir) {
-  const cacheRoot = path.join(homeDir, ".codex", "plugins", "cache", "domi-managed", "domi");
+function cachedPluginRoots(homeDir, market) {
+  const cacheRoot = path.join(homeDir, ".codex", "plugins", "cache", market, "domi");
   if (!fs.existsSync(cacheRoot)) return [];
   return fs.readdirSync(cacheRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -54,18 +56,19 @@ export function verifyDomiInvestmentSlidesContract({
   homeDir = os.homedir(),
   environment = process.env,
 } = {}) {
-  if (!managedDomiEnabled(homeDir)) {
+  const markets = enabledMarkets(homeDir);
+  if (markets.length !== 1) {
     return {
       ok: false,
       root: "",
-      error: "domi@domi-managed 插件未启用，请先在 domi 中完成插件安装或更新。",
+      error: markets.length ? "已启用多个 domi 插件，请先确认使用哪一个。" : "domi 插件未启用，请先在 Codex 中完成安装或启用。",
     };
   }
 
   const explicitRoot = String(environment.DOMI_WECHAT_DOMI_PLUGIN_ROOT || "").trim();
   const candidates = [
     explicitRoot && path.resolve(explicitRoot),
-    path.join(
+    markets[0] === "domi-managed" && path.join(
       homeDir,
       "Library",
       "Application Support",
@@ -75,7 +78,7 @@ export function verifyDomiInvestmentSlidesContract({
       "plugins",
       "domi",
     ),
-    ...cachedPluginRoots(homeDir),
+    ...cachedPluginRoots(homeDir, markets[0]),
   ].filter(Boolean);
   const root = candidates.find(completeSlidesRoot) || "";
   if (!root) {
