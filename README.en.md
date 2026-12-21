@@ -31,7 +31,8 @@
 ```text
 Check whether the domi plugin is enabled in Codex on this computer. Reuse any existing installation and enable it if needed.
 If it is missing, install it using https://github.com/1DeepSheep/domi-plugin/blob/main/README.en.md#manual-installation
-Keep my other plugins and settings intact. Verify that domi is enabled and tell me the result.
+Keep my other plugins and settings intact. Reuse my existing library or set up a local one in the default location.
+Check that domi is enabled and both projects and contacts open. Tell me where my documents are saved.
 ```
 
 **2. Start a new Codex chat and try this fictional pitch.** You can use the example as written without uploading private material or connecting a library.
@@ -43,7 +44,9 @@ Pitch: We have 20 companies in a trial. Three of them have signed paid contracts
 
 Look for the distinction between **20 trials, 3 signed contracts, and unknown cash collections**. Then try your own pitch deck or transcript to research a company, draft meeting notes, or list follow-ups.
 
-**3. Connect your library when you need it.** If you already have a local library, try “Use domi to show my projects with separate columns for sector, valuation, investors, and city.” See [optional connections](#optional-connections) to set up a library, access PLAUD recordings, or use WeChat.
+**3. Open your library.** Try “Use domi to show my projects with separate columns for sector, valuation, investors, and city.” New libraries start empty. See [optional connections](#optional-connections) for PLAUD recordings and WeChat.
+
+The installation steps above include local setup. If you installed directly through the Codex interface, domi handles setup on first library use. The default folder is `Documents/domi工作区`. You can specify another location before setup. Existing connections keep their original paths. If files exist without matching settings, domi asks you to check the original location before proceeding.
 
 ## Why domi
 
@@ -138,6 +141,7 @@ Runtime configuration and user data live outside this repository:
 
 ```text
 ~/Library/Application Support/domi/
+~/Documents/domi工作区/
 ~/Documents/domi/
 ~/.domi/
 ```
@@ -155,7 +159,7 @@ See [PRIVACY.md](PRIVACY.md) for the full boundary.
 | What you want to do | How to start |
 | --- | --- |
 | Read a pitch deck, summarize a transcript, or prepare an interview | Attach or paste the material in Codex and describe the result you want. |
-| File documents or look up companies and contacts | Reuse your existing workspace. For a first library, use the [Mac app setup](https://github.com/1DeepSheep/domi/blob/main/README.en.md#installation). Check the location under Settings → Data connections (设置 → 资料连接). You can close the app for everyday lookups. |
+| File documents or look up companies and contacts | Ask domi to open your projects and contacts. The plugin handles first-time setup, archiving, and lookups on its own. |
 | List recent recordings | Sign in to PLAUD, then ask “Use domi to list recent recordings without generating notes.” |
 | Schedule follow-ups or industry updates | Enable [local automations](skills/domi-router/references/standalone.md) separately in Codex. They skip refreshes handled by the desktop app while it is running. |
 | Send tasks, check progress, or receive alerts on WeChat | [Set up and pair the WeChat component](scripts/wechat-bridge/README.md) on your Mac. Proactive alerts require separate authorization from the owner. |
@@ -166,7 +170,7 @@ Installing the plugin leaves schedules and WeChat alerts off by default. For WeC
 
 ## Manual installation
 
-These steps are for Codex or anyone comfortable with a terminal. Skip installation if domi already works. Check that you are signed in to Codex and that your local version supports plugins. Local dashboards and automations also require Node.js 22.15 or later.
+These steps are for Codex or anyone comfortable with a terminal. If domi is already enabled, run `sh scripts/setup-library.sh` from the active plugin root to verify or prepare the library. Check that you are signed in to Codex and that your local version supports plugins. Setup, local dashboards and automations require Node.js 22.15 or later with SQLite. Setup also checks for Codex's bundled Node.js.
 
 These commands require Git and the Codex CLI with plugin support. Clone the plugin into your personal directory. If the destination already exists, check its contents first and preserve existing files.
 
@@ -194,10 +198,10 @@ Follow the [Codex plugin guide](https://developers.openai.com/codex/plugins/buil
 Run the following command, replacing `personal` with the top-level `name` in your file if it differs.
 
 ```bash
-codex plugin add domi@personal
+codex plugin add domi@personal && sh "$HOME/plugins/domi/scripts/setup-library.sh"
 ```
 
-After installation succeeds, open a new Codex chat and try the [first example](#start-here).
+Look for `ok=true` and `configured=true`. Setup creates `domi-repository.sqlite3` in the private settings directory and keeps files in the workspace. For a custom location, append `--parent "/absolute/path/to/existing/folder"` on first setup. Open a new Codex chat and try the [first example](#start-here).
 
 ## Development and release checks
 

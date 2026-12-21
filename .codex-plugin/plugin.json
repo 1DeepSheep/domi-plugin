@@ -1,6 +1,6 @@
 {
   "name": "domi",
-  "version": "7.0.29",
+  "version": "7.0.30",
   "description": "Personal investment and work assistant for todo planning, Outlook scheduling, industry news radar, founder sourcing, people relationship management, recordings, startup intake, structured research, investment reviews, documentation, and deal-flow management.",
   "author": {
     "name": "domi"
@@ -37,7 +37,7 @@
       "Write"
     ],
     "defaultPrompt": [
-      "同步待办事项，维护当前资料库中的关键节点、新入库对象和长期未跟进事项。",
+      "打开我的项目库和人脉库。首次使用请帮我准备本地资料库，已有资料请沿用。",
       "整理这个会面的主题、时间和地点，并向我指定的一个或多个参会人发送 Outlook 日程邀请。",
       "处理未生成的 PLAUD 录音，整理纪要、投资判断和后续行动。"
     ],

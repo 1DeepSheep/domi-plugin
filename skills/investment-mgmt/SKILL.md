@@ -22,15 +22,14 @@ description: |
 
 ## 本机配置
 
-真实路径、飞书账号与文档标识属于用户运行数据，禁止写入 Skill、Git、研究正文、公开日志或诊断包。默认配置路径：
+真实路径、飞书账号与文档标识属于用户运行数据，禁止写入 Skill、Git、研究正文、公开日志或诊断包。保留已有环境变量，未设置时由网关识别当前或旧版配置。
 
 ```bash
-export DOMI_CONFIG_PATH="${DOMI_CONFIG_PATH:-$HOME/Library/Application Support/domi/domi-plugin-config.json}"
 DOMI_REPO="<plugin-root>/scripts/domi-repo.cjs"
 node "$DOMI_REPO" config get
 ```
 
-- `repositoryBackend=local` 只要求 `localRepositoryDir` 和 `localDatabasePath`。缺失时提示用户在 domi“设置 → 资料连接”选择本地工作区上级目录；不得改为索要飞书资料库标识。
+- 初次安装、初始化或返回 `workspace_unconfigured` 时按[首次建库](references/storage-backends.md#首次建库)处理。用回执的 `configPath` 作为本轮 `DOMI_CONFIG_PATH`。本地需要 `localRepositoryDir` 和 `localDatabasePath`，不依赖工作台或飞书。
 - `repositoryBackend=legacy_feishu_primary` 复用本机已有项目／人脉／行业 Base、Wiki 和材料目录映射；缺失时提示恢复原飞书连接配置，不要求在对话中粘贴，也不得自动初始化本地空库。
 
 ## 领域与子领域
