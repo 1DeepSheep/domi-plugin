@@ -54,7 +54,11 @@ function retryableSendError(error) {
 async function fetchText(url, options, label) {
   const response = await fetch(url, options);
   const body = await response.text();
-  if (!response.ok) throw new Error(`${label} HTTP ${response.status}: ${body.slice(0, 300)}`);
+  if (!response.ok) {
+    const error = new Error(`${label} HTTP ${response.status}` + (label === "sendmessage" ? "" : ": " + body.slice(0, 300)));
+    error.httpStatus = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -146,9 +150,10 @@ export async function sendMessageItem({
   contextToken,
   item,
   runId,
+  requireReceipt = false,
+  clientId = `domi-wechat-${crypto.randomUUID()}`,
   retryDelaysMs = DEFAULT_SEND_RETRY_DELAYS_MS,
 }) {
-  const clientId = `domi-wechat-${crypto.randomUUID()}`;
   const body = {
     msg: {
       from_user_id: "",
@@ -172,9 +177,21 @@ export async function sendMessageItem({
         label: "sendmessage",
         timeoutMs: 8_000,
       });
-      if (response.ret && response.ret !== 0) {
-        throw new Error(`sendmessage ret=${response.ret}: ${response.errmsg ?? "unknown error"}`);
+      // A successful HTTP request can still contain an iLink rejection.
+      // Do not expose the remote error body in diagnostics.
+      const codes = [response?.ret, response?.errcode].filter((v) => v !== undefined);
+      const valid = (v) => (typeof v === "number" || typeof v === "string") &&
+        /^-?\d+$/.test(String(v)) && Number.isSafeInteger(Number(v));
+      const rejected = codes.filter(valid).map(Number).filter((n) => n !== 0);
+      if (rejected.length) {
+        const code = rejected.at(-1);
+        const error = new Error(`sendmessage ret=${code}`);
+        error.ilinkCode = code;
+        error.contextRejected = rejected.some((n) => n === -2 || n === -14) ||
+          /context[_ ]?token|session expired|会话过期/i.test(String(response?.errmsg || ""));
+        throw error;
       }
+      if ((requireReceipt && !codes.length) || !codes.every(valid)) throw new Error("sendmessage missing acknowledgement");
       return { messageId: clientId };
     } catch (error) {
       const retryDelay = retryDelaysMs[attempt];

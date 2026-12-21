@@ -572,3 +572,60 @@ test("an unreadable optional ledger does not stop radar or imply zero tasks", (t
   assert.doesNotMatch(text, /没有未完成待办|新增线索 0/);
   assert.match(issues.join(" "), /待办文件暂时不可读/);
 });
+
+test("Codex warns once per delivery issue, without leaking it into owner alerts or counting it as work", (t) => {
+  const { task, doc } = fixture(t);
+  const out = [];
+  let status = { enabled: true, waiting: 1 };
+  const opts = {
+    now: morning,
+    submit: (event) => {
+      out.push(event);
+      return { state: "pending" };
+    },
+    channelStatus: () => status,
+  };
+  assert.match(task(["preview"], opts).text, /状态/);
+  assert.match(task(["brief"], opts).text, /状态/);
+  assert.equal(out.length, 0);
+  assert.equal(task(["brief"], opts).text, "");
+  status = { enabled: true, held: 1 };
+  fs.writeFileSync(doc, renderLedger({ tasks: [todo] }));
+  const res = task(["brief"], opts);
+  assert.match(res.text, /补发提醒/);
+  assert.equal(res.channel, "pending");
+  assert.equal(res.count, 1);
+  assert.equal(out.length, 1);
+  assert.match(out[0].text, /今日工作/);
+  assert.doesNotMatch(out[0].text, /微信|补发|状态/);
+  assert.equal(out[0].expires, Date.parse("2026-10-15T22:00:00+08:00"));
+  assert.equal(task(["brief"], opts).text, "");
+  assert.equal(task(["brief"], { ...opts, now: night }).text, "");
+});
+test("legacy Codex dedupe survives an upgrade and is independent of delivery", (t) => {
+  const { task, c, doc } = fixture(t);
+  fs.writeFileSync(doc, renderLedger({ tasks: [todo] }));
+  const statePath = path.join(path.dirname(c.configPath), "standalone", hash(c.databasePath) + ".json");
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  const day = "2026-10-15";
+  const [stored] = d.todos(c);
+  assert.equal(stored.dueAt, null);
+  const keys = [
+    hash(day + ":daily"),
+    hash("task:" + stored.id),
+    hash("due:" + stored.id + ":" + stored.dueAt),
+  ];
+  fs.writeFileSync(
+    statePath,
+    JSON.stringify({ seen: Object.fromEntries(keys.map((k) => [k, morning])), watermarks: {} }),
+  );
+  const opts = {
+    now: morning + hour,
+    channelStatus: () => ({ waiting: 1 }),
+    submit: () => assert.fail("duplicate"),
+  };
+  assert.match(task(["brief"], opts).text, /会话/);
+  assert.equal(task(["brief"], opts).text, "");
+  const saved = JSON.parse(fs.readFileSync(statePath));
+  assert.ok(keys.every((k) => saved.codexSeen[k] === morning));
+});

@@ -68,3 +68,55 @@ test("iLink simulation: duplicate/foreign inputs, two concurrent tasks, follow-u
   assert.ok(p.sent.some(s=>s.includes("属于哪个任务")));
   assert.ok(p.sent.some(s=>s.includes("排队第 1 项")));
 });
+
+test("a real built-in status request wakes session-blocked alerts only for the bound owner",t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"bridge-alert-"));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const entry=new URL("../src/index.js",import.meta.url);
+  async function run(){
+    const {registerHooks}=await import("node:module");
+    const {setTimeout:wait}=await import("node:timers/promises");
+    const {writeFileSync}=await import("node:fs");
+    registerHooks({load(url,ctx,next){
+      if(url.endsWith("/src/codex-client.js"))return {format:"module",shortCircuit:true,
+        source:"export function createCodexClient(){return {client:{},managed:true}}"};
+      return next(url,ctx);
+    }});
+    const {configure,queueAlert,alertPump,alertStatus}=await import(process.env.ALERTS);
+    const owner={baseUrl:"https://example.invalid",accountId:"fixture",ownerUserId:"owner",token:"unit"};
+    const root=process.cwd();
+    writeFileSync("credentials.json",JSON.stringify(owner));
+    configure(root,owner,true);
+    queueAlert(root,owner,{key:"daily",text:"work only"});
+    await alertPump(root,owner,()=>({contextToken:"old"}),async()=>{throw Object.assign(Error(),{ilinkCode:-2})})();
+    const sent=[];
+    const msg=(id,sender)=>({from_user_id:sender,message_id:String(id),context_token:"in"+id,
+      item_list:[{type:1,text_item:{text:"/状态"}}]});
+    let count=0;
+    globalThis.fetch=async(url,opts)=>{
+      if(url.pathname.endsWith("/sendmessage")){
+        const {msg}=JSON.parse(opts.body);
+        sent.push([msg.to_user_id,msg.context_token,msg.item_list[0].text_item.text]);
+        return Response.json({ret:0});
+      }
+      if(!url.pathname.endsWith("/getupdates"))throw Error("unexpected operation");
+      await wait(60);
+      if(count++===0)return Response.json({ret:0,msgs:[msg(1,"foreign")]});
+      if(count===2)return Response.json({ret:0,msgs:[msg(2,"owner"),msg(2,"owner")]});
+      console.log(JSON.stringify({sent,states:alertStatus(root,owner).states}));
+      process.exit(0);
+    };
+    await import(process.env.TEST_ENTRY);
+  }
+  const result=spawnSync(process.execPath,["--input-type=module","-e","await ("+run.toString()+")()"],{
+    cwd:root,encoding:"utf8",timeout:12000,env:{HOME:root,CODEX_WECHAT_STATE_DIR:root,CODEX_WECHAT_WORKDIR:root,
+      TEST_ENTRY:entry.href, ALERTS:new URL("alerts.js",entry).href}
+  });
+  assert.equal(result.status,0,result.stderr+result.stdout);
+  const {sent,states}=JSON.parse(result.stdout.trim().split("\n").at(-1));
+  assert.deepEqual(states,{accepted:1});
+  assert.equal(sent.length,2);
+  assert.ok(sent.every(([to,token])=>to==="owner" && token==="in2"));
+  assert.equal(sent.filter(([, ,text])=>text==="work only").length,1);
+  assert.ok(sent.some(([, ,text])=>text.includes("微信桥接在线")));
+});

@@ -45,7 +45,7 @@ import {
   readJson,
   writeJsonPrivate,
 } from "./state.js";
-import {alertPump} from "./alerts.js";
+import {alertPump, alertStatus, retryHeld} from "./alerts.js";
 import { TaskManager } from "./task-manager.js";
 
 migrateLegacyState();
@@ -247,7 +247,8 @@ async function handleBuiltIn(message, text) {
   if (text === "/help") {
     await replyMessage(message, [
       "直接发送任务、截图或文件即可。每项任务会获得独立编号。",
-      "/status 查看桥接和最近任务",
+      "/status 查看桥接和最近任务，/状态 W01 查看指定任务",
+      "/补发提醒 仅在确认漏收时使用，重发仍有效且结果不明的提醒",
       "/tasks 查看最近任务",
       "/cancel W01 取消任务",
       "/new 让下一条消息创建新任务",
@@ -265,6 +266,11 @@ async function handleBuiltIn(message, text) {
     await replyMessage(message, "已清除当前任务焦点。下一条消息会创建独立任务。");
     return true;
   }
+  if (text.trim() === "/补发提醒") {
+    const count = retryHeld(STATE_DIR, credentials);
+    await replyMessage(message, count ? "已重新排队 " + count + " 条提醒。" : "没有可补发的提醒。");
+    return true;
+  }
   if (text === "/tasks") {
     await replyMessage(message, taskManager.statusText(senderId));
     return true;
@@ -273,9 +279,11 @@ async function handleBuiltIn(message, text) {
   if (statusMatch) {
     const taskId = statusMatch[1] ? taskManager.referenceFromText(statusMatch[1]) : "";
     const tasks = taskManager.statusText(senderId, taskId);
+    const { held } = alertStatus(STATE_DIR, credentials);
+    const hint = held ? "\n有 " + held + " 条提醒未确认送达。确认漏收后可发送「/补发提醒」。" : "";
     await replyMessage(
       message,
-      `微信桥接在线\n模型：${formatPreference(preferenceFor(senderId))}\n权限：${fullAccess ? "全权限" : "受限"}\n\n${tasks}`,
+      `微信桥接在线\n模型：${formatPreference(preferenceFor(senderId))}\n权限：${fullAccess ? "全权限" : "受限"}${hint}\n\n${tasks}`,
     );
     return true;
   }
@@ -380,6 +388,8 @@ async function handleMessage(message) {
     contextToken: message.context_token,
     runId: message.run_id,
   });
+  // Recheck the outbox on owner activity even when a built-in command consumes the message.
+  if (message.context_token) setImmediate(checkAlerts);
   if (inbound.text && !inbound.mediaItems.length && await handleBuiltIn(message, inbound.text)) return;
   const choice=pendingChoices.get(senderId);
   const selection=inbound.text.trim().match(/^(?:选|回复)?(?:【)?[Ww]?(\d{1,6})(?:】|号任务)?$/);
@@ -497,7 +507,10 @@ const pump=alertPump(STATE_DIR,credentials,sender=>{
   if(current?.accountId!==credentials.accountId||current?.ownerUserId!==sender)return null;
   return taskManager.state.contextBySender?.[sender];
 });
-setInterval(()=>{if(!stopping)pump().catch(()=>log("提醒投递状态待核对"))},15000).unref();
+function checkAlerts() {
+  if (!stopping) pump().catch(() => log("提醒投递状态待核对"));
+}
+setInterval(checkAlerts, 15000).unref();
 while (!stopping) {
   try {
     const response = await getUpdates({

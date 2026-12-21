@@ -55,7 +55,11 @@ function save(file, state) {
   fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: "wx" });
   fs.renameSync(tmp, file);
 }
-function run(c, args, { now = Date.now(), active = workbench(), cfg = settings(c), submit, cli } = {}) {
+function run(
+  c,
+  args,
+  { now = Date.now(), active = workbench(), cfg = settings(c), submit, channelStatus, cli } = {},
+) {
   const [cmd = "plan", job, token, file] = args,
     repositoryIdentity = cfg.schedulerIdentity || identity(c);
   const dir = path.join(path.dirname(c.configPath), "standalone");
@@ -155,28 +159,72 @@ function run(c, args, { now = Date.now(), active = workbench(), cfg = settings(c
       );
       const day = db.time(now).slice(0, 10);
       const counts = state.alertCounts?.day === day ? state.alertCounts : { day };
+      // Legacy seen records refer to Codex display, never a WeChat delivery receipt.
+      const announced = state.codexSeen ?? state.seen ?? {};
       const { batch, text, remaining } = brief({
         tasks,
         events: db.news(c, now),
         candidates,
         now,
-        seen: state.seen,
+        seen: announced,
         watched,
         counts,
       });
       // Diagnostics stay local even in a mixed batch, and never consume work slots.
       const result = { text, preview: cmd === "preview", count: batch.length, remaining };
       if (result.preview && issues.length) result.issues = issues;
-      if (result.preview || !batch.length) return result;
-      const delivery = submit({ key: hash(repositoryIdentity + batch.map((x) => x.key).join("")), text });
+      const localHour = Number(db.time(now).slice(11, 13));
+      const daytime = localHour >= 9 && localHour < 22;
+      if (daytime && channelStatus) {
+        // Never append channel diagnostics to the outbound payload. Only surface
+        // an actionable failure once per day, even when no new work is due.
+        let status;
+        try {
+          status = channelStatus();
+        } catch {
+          status = { stalled: true };
+        }
+        const action = status.held
+          ? "有微信提醒未确认送达。请先核对微信，确认漏收后再向机器人发送「/补发提醒」。"
+          : status.waiting
+            ? "微信会话需要刷新。请向机器人发送「/状态」，仍有效的提醒会自动补发。"
+            : status.rejected
+              ? "微信未受理工作提醒，请在 Codex 查看工作内容并检查微信连接。"
+              : status.stalled
+                ? "微信提醒仍未发出，请向机器人发送「/状态」检查连接。"
+                : "";
+        if (action) {
+          const key = hash(day + ":wechat:" + action);
+          if (!announced[key]) {
+            result.text = [text, action].filter(Boolean).join("\n");
+            result.wechatAction = true;
+            if (!result.preview) announced[key] = now;
+          }
+        }
+      }
+      if (result.preview || (!batch.length && !result.wechatAction)) return result;
+      if (batch.length) {
+        // Do not catch up daytime work after quiet hours, or stale night reminders next morning.
+        const expires = daytime ? Date.parse(day + "T22:00:00+08:00") : now + 2 * hour;
+        const delivery = submit({
+          key: hash(repositoryIdentity + batch.map((x) => x.key).join("")),
+          text,
+          expires,
+        });
+        result.channel = delivery.state;
+      }
+      // The daily display budget is separate from the durable WeChat outbox.
+      // Only the bridge can mark an alert accepted, after a positive receipt.
       for (const { key, aliases, quota } of batch) {
-        for (const k of [key, ...aliases]) state.seen[k] = now;
+        for (const k of [key, ...aliases]) announced[k] = now;
         if (quota) counts[quota] = (counts[quota] || 0) + 1;
       }
       state.alertCounts = counts;
-      for (const [k, t] of Object.entries(state.seen)) if (t < now - 31 * 24 * hour) delete state.seen[k];
+      for (const [k, t] of Object.entries(announced)) if (t < now - 31 * 24 * hour) delete announced[k];
+      state.codexSeen = announced;
+      delete state.seen;
       write();
-      return { ...result, channel: delivery.state };
+      return result;
     }
     if (active && cmd !== "finish" && cmd !== "fail") return { claimed: false, reason: "workbench_active" };
     if (cmd === "recordings") {
@@ -298,8 +346,10 @@ function run(c, args, { now = Date.now(), active = workbench(), cfg = settings(c
 if (require.main === module)
   (async () => {
     const args = process.argv.slice(2);
-    const submit = args[0] === "brief" ? (await import("../notifications/channel.mjs")).submit : null;
-    const result = run(db.local(), args, { submit });
+    const channel = ["brief", "preview"].includes(args[0])
+      ? await import("../notifications/channel.mjs")
+      : {};
+    const result = run(db.local(), args, { submit: channel.submit, channelStatus: channel.status });
     console.log(JSON.stringify(result));
   })().catch((e) => {
     console.error(db.clean(e.message.split("\n")[0]).slice(0, 130));

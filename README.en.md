@@ -160,6 +160,8 @@ See [PRIVACY.md](PRIVACY.md) for the full boundary.
 | Schedule follow-ups or industry updates | Enable [local automations](skills/domi-router/references/standalone.md) separately in Codex. They skip refreshes handled by the desktop app while it is running. |
 | Send tasks, check progress, or receive alerts on WeChat | [Set up and pair the WeChat component](scripts/wechat-bridge/README.md) on your Mac. Proactive alerts require separate authorization from the owner. |
 
+Work alerts focus on up to three daily priorities, new leads, and updates with specific next steps. Send `/status` to refresh a rejected session. If delivery is uncertain, check your messages before requesting a resend with `/补发提醒`.
+
 Installing the plugin leaves schedules and WeChat alerts off by default. For WeChat, keep your Mac signed in, online, and awake. The [domi Mac app](https://github.com/1DeepSheep/domi/releases/latest) also offers dedicated controls, document editing, and managed plugin updates.
 
 ## Manual installation

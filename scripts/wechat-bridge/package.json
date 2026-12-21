@@ -1,6 +1,6 @@
 {
   "name": "@domi/wechat-bridge",
-  "version": "7.0.28",
+  "version": "7.0.29",
   "private": true,
   "type": "module",
   "description": "domi 的本机微信消息与 Codex 任务桥接服务。",

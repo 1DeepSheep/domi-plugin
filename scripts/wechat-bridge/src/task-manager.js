@@ -969,10 +969,11 @@ export class TaskManager {
 
   statusText(senderId, taskId = "") {
     const sorted=this.recentTasks(senderId,Infinity);
-    const active=t=>!TERMINAL_STATES.has(t.status) || t.delivery?.status==="pending";
+    // An interrupted thread is resumable history, never a live job. Keep explicit lookup.
+    const active=t=>t.status!=="interrupted" && (!TERMINAL_STATES.has(t.status) || t.delivery?.status==="pending");
     const selected = taskId ? [this.task(taskId)].filter(Boolean) :
       [...sorted.filter(active).sort((a,b)=>Number(b.status==="waiting_user")-Number(a.status==="waiting_user")),
-       ...sorted.filter(t=>!active(t)).slice(0,DEFAULT_RECENT_TASK_LIMIT)];
+       ...sorted.filter(t=>!active(t) && t.status!=="interrupted").slice(0,DEFAULT_RECENT_TASK_LIMIT)];
     const owned = selected.filter((task) => task.senderId === senderId);
     if (!owned.length) return taskId ? "没有找到这个任务。" : "当前还没有微信任务。";
     return owned.map((task) => {
