@@ -105,7 +105,9 @@ sh "<plugin-root>/scripts/setup-library.sh"
 └── 4.人脉库/
 ```
 
-`0.待办事项.md` 只在不存在时创建，升级不得覆盖用户内容。
+`0.待办事项.md` 只在不存在时创建，升级不得覆盖用户内容。首次读取会校验导入本机，之后通过 todo-ledger.js 读写。同步目录离线时不重建账本。
+
+项目与人物的纪要、研究报告等通过 document create 写入。收到 pending 时本机已保存，尚未完成目录归档。可用 domi-repo.cjs document read --id <文档编号> 读取，mirror status 查看积压，mirror flush 重试并回读。冲突时核对双方，不可覆盖用户修改。只有原件与索引均校验通过才完成正式归档。原始 BP、PDF 和录音附件仍走原材料归档。
 
 项目目录：
 

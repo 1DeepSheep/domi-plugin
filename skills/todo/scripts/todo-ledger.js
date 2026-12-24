@@ -281,12 +281,20 @@ function renderLedger(value) {
   return `<pre lang="json" caption="${MARKER}"><code>${encodeXml(json)}</code></pre>`;
 }
 
+const mirror = require("../../../scripts/local-mirror.cjs");
+function localRow(file) {
+  return mirror.read(path.dirname(file), file, content => {
+    const parsed = parseLedgerDocument(content);
+    if (!parsed.found) throw Error(parsed.error || "本地待办数据块无效");
+  });
+}
 function resolveLocalDocumentPath(value) {
   const input = String(value || "");
   if (!path.isAbsolute(input) || path.basename(input) !== LOCAL_DOCUMENT_NAME) {
     throw new Error(`本地待办事项文档必须是绝对路径，且文件名为 ${LOCAL_DOCUMENT_NAME}`);
   }
   const requested = path.resolve(input);
+  if (mirror.enabled(path.dirname(requested))) return requested;
   const stat = fs.lstatSync(requested);
   if (!stat.isFile()) throw new Error(`${LOCAL_DOCUMENT_NAME} 不是普通文件`);
   return requested;
@@ -308,6 +316,12 @@ function replaceLocalLedgerDocument(content, ledger) {
 
 function readLocalLedger(documentPath) {
   const resolved = resolveLocalDocumentPath(documentPath);
+  if (mirror.enabled(path.dirname(resolved))) {
+    const row = localRow(resolved);
+    const parsed = parseLedgerDocument(row.content, new Date(row.mtime).toISOString());
+    if (!parsed.found) throw Error(parsed.error || "本地待办数据块无效");
+    return { ...parsed, documentSha256:row.digest, ledgerSha256:ledgerHash(parsed.ledger), exportState:row.state };
+  }
   // Legacy missing task timestamps must normalize identically across read/CAS.
   // The document timestamp is only fallback task metadata, never intake evidence.
   const stat = fs.statSync(resolved);
@@ -326,8 +340,12 @@ function atomicJson(filePath, value) {
 
 function readRunReceipt(documentPath, runId) {
   const current = readLocalLedger(documentPath);
-  const receipt = JSON.parse(fs.readFileSync(path.join(path.dirname(documentPath), ".domi-todo-last-run.json"), "utf8"));
+  const receipt = current.exportState
+    ? JSON.parse(localRow(documentPath).receipt || "{}")
+    : JSON.parse(fs.readFileSync(path.join(path.dirname(documentPath), ".domi-todo-last-run.json"), "utf8"));
   if (receipt.runId !== runId || receipt.schema !== "domi.todo-result.v1" || receipt.verified !== true
+      || !Array.isArray(receipt.taskIds)
+      || stableJson([...receipt.taskIds].sort()) !== stableJson(current.ledger.tasks.map(t=>t.id).sort())
       || receipt.documentSha256 !== current.documentSha256 || receipt.ledgerSha256 !== current.ledgerSha256) {
     throw new Error("Todo run receipt does not match the requested run or current document; no success may be inferred");
   }
@@ -338,6 +356,21 @@ function mergeLocalLedger(documentPath, input) {
   const resolved = resolveLocalDocumentPath(documentPath);
   if (typeof input.runId !== "string" || !input.runId.trim()) throw new Error("local-merge requires runId");
   if (!/^[a-f0-9]{64}$/.test(input.expectedLedgerHash || "")) throw new Error("local-merge requires expectedLedgerHash from local-read");
+  if (mirror.enabled(path.dirname(resolved))) {
+    const current = localRow(resolved);
+    const parsed = parseLedgerDocument(current.content,new Date(current.mtime).toISOString());
+    if (!parsed.found || ledgerHash(parsed.ledger) !== input.expectedLedgerHash)
+      throw Error("Todo ledger changed; reread and merge current state before retrying");
+    const result = mergeLedger({ ...input, ledger:parsed.ledger });
+    const content = replaceLocalLedgerDocument(current.content,result.ledger);
+    const next = parseLedgerDocument(content);
+    if (!next.found || ledgerHash(next.ledger) !== ledgerHash(result.ledger)) throw Error("待办内容回读不一致");
+    const receipt = {schema:"domi.todo-result.v1",runId:input.runId,verified:true,
+      documentSha256:sha256(content),ledgerSha256:ledgerHash(next.ledger),
+      taskIds:next.ledger.tasks.map(t=>t.id),updatedAt:next.ledger.updatedAt};
+    mirror.save(path.dirname(resolved),resolved,content,current.digest,receipt);
+    return {...readRunReceipt(resolved,input.runId), diagnostics:result.diagnostics};
+  }
   const lockPath = path.join(path.dirname(resolved), ".domi-todo-merge.lock");
   const release = acquireProcessLock(lockPath);
   try {
@@ -358,6 +391,11 @@ function mergeLocalLedger(documentPath, input) {
 
 function writeLocalLedger(documentPath, ledger) {
   const resolved = resolveLocalDocumentPath(documentPath);
+  if (mirror.enabled(path.dirname(resolved))) {
+    const current = localRow(resolved);
+    mirror.save(path.dirname(resolved),resolved,replaceLocalLedgerDocument(current.content,ledger),current.digest);
+    return readLocalLedger(resolved);
+  }
   const existing = fs.readFileSync(resolved, "utf8");
   const next = replaceLocalLedgerDocument(existing, ledger);
   const temporaryPath = `${resolved}.tmp-${process.pid}-${Date.now()}`;

@@ -6,6 +6,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { createHash, randomUUID } = require("node:crypto");
 const { local } = require("./views/data.cjs");
 const { verifyWorkspace } = require("./workspace-setup.cjs");
+const mirror = require("./local-mirror.cjs");
 const { SCHEMA_VERSION } = require("./domi-repo.cjs");
 const { key, location, publish, read } = require("./automations/preferences.cjs");
 const { acquireProcessLock } = require("./process-lock.cjs");
@@ -53,11 +54,13 @@ function search(c, query, cursor = 0) {
       if (scanned >= 400 || hits.length >= 30 || bytes >= 32 * 1024 * 1024) break;
       scanned++;
       try {
-        if (!file || !/\.(md|markdown|txt)$/i.test(file) || !searchable(c.libraryDir, file)) {
+        const cached = file && /\.md$/i.test(file) && mirror.enabled(c.libraryDir)
+          ? mirror.lookup(c.libraryDir,file) : null;
+        if (!cached && (!file || !/\.(md|markdown|txt)$/i.test(file) || !searchable(c.libraryDir, file))) {
           skipped++;
           continue;
         }
-        const text = fs.readFileSync(file, "utf8").normalize("NFKC");
+        const text = (cached?.content ?? fs.readFileSync(file, "utf8")).normalize("NFKC");
         bytes += Buffer.byteLength(text);
         const pos = text.toLowerCase().indexOf(needle);
         if (pos >= 0)
@@ -147,11 +150,15 @@ function backup(c, daily = false) {
       verify.close();
     }
     const files = { "repository.sqlite3": digest(target) };
+    const documents = path.join(stage,"documents.sqlite3");
+    if (mirror.snapshot(c.libraryDir,documents)) files["documents.sqlite3"] = digest(documents);
     for (const file of [path.join(c.libraryDir, "0.待办事项.md"), location(c)]) {
-      if (!fs.existsSync(file)) continue;
-      if (!fs.lstatSync(file).isFile()) throw Error("备份对象异常。");
+      const local = path.basename(file) === mirror.TODO && mirror.enabled(c.libraryDir) ? mirror.lookup(c.libraryDir,file) : null;
+      if (!local && !fs.existsSync(file)) continue;
+      if (!local && !fs.lstatSync(file).isFile()) throw Error("备份对象异常。");
       const copy = path.join(stage, path.basename(file));
-      fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL);
+      if (local) fs.writeFileSync(copy, local.content, {flag:"wx",mode:0o600});
+      else fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL);
       fs.chmodSync(copy, 0o600);
       files[path.basename(file)] = digest(copy);
     }
@@ -165,6 +172,7 @@ function backup(c, daily = false) {
         if (data?.database !== key(c)) continue;
         for (const file of [
           "repository.sqlite3",
+          "documents.sqlite3",
           "0.待办事项.md",
           path.basename(location(c)),
           "manifest.json",
@@ -196,7 +204,7 @@ function recoverSnapshot(c, name, dest) {
   if (manifest?.database !== key(c) || !manifest.files?.["repository.sqlite3"]) throw Error("备份归属不符。");
   for (const [file, hash] of Object.entries(manifest.files)) {
     if (
-      !["repository.sqlite3", "0.待办事项.md", path.basename(location(c))].includes(file) ||
+      !["repository.sqlite3", "documents.sqlite3", "0.待办事项.md", path.basename(location(c))].includes(file) ||
       !regular(dir, path.join(dir, file)) ||
       digest(path.join(dir, file)) !== hash
     )

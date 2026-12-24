@@ -287,7 +287,12 @@ class DomiRepository {
     this.libraryDir = path.resolve(config.libraryDir);
     this.databasePath = path.resolve(config.databasePath);
     fs.mkdirSync(path.dirname(this.databasePath), { recursive: true, mode: 0o700 });
-    ensureLocalWorkspace(this.libraryDir);
+    const mirror = require("./local-mirror.cjs");
+    // Only initialize a new workspace. A missing sync folder is not an
+    // invitation to replace the ledger of an existing database.
+    if (!mirror.enabled(this.libraryDir) || !fs.existsSync(this.databasePath)) {
+      ensureLocalWorkspace(this.libraryDir);
+    }
     this.database = new DatabaseSync(this.databasePath);
     // Setting the journal mode itself needs access to the database.
     this.database.exec("PRAGMA busy_timeout = 5000");
@@ -1411,7 +1416,12 @@ ${event.action || "继续关注。"}
         : personResearch
           ? path.join(root, "研究")
           : root;
-    fs.mkdirSync(targetDirectory, { recursive: true });
+    const mirror = require("./local-mirror.cjs");
+    const generated = (ownerType === "project" || ownerType === "person")
+      && !/原始材料|文字稿|逐字稿|转写|精修稿/.test(kind)
+      && (/纪要|研究|快评|分析报告/.test(kind) || personInteraction || personResearch)
+      && mirror.enabled(this.libraryDir);
+    if (!generated) fs.mkdirSync(targetDirectory, { recursive: true });
     let filePath = path.join(targetDirectory, `${safeSegment(title, kind)}.md`);
     const canonicalDocumentId = String(input.canonicalDocumentId || "").trim();
     if (canonicalDocumentId && (canonicalDocumentId.length > 240 || !/^[A-Za-z0-9:_-]+$/.test(canonicalDocumentId))) throw new Error("Invalid canonicalDocumentId");
@@ -1423,7 +1433,13 @@ ${event.action || "继续关注。"}
     }
     const pathOwner = this.database.prepare("SELECT id FROM documents WHERE path=?").get(filePath);
     if (canonicalDocumentId && pathOwner && pathOwner.id !== canonicalDocumentId) throw new Error("Document path already belongs to a different canonical ID");
-    if (!fs.existsSync(filePath) || fs.readFileSync(filePath, "utf8") !== content) {
+    let saved;
+    if (generated) {
+      const previous = mirror.read(this.libraryDir,filePath,null,{create:!pathOwner});
+      const bytes = content.endsWith("\n") ? content : content + "\n";
+      saved = mirror.save(this.libraryDir,filePath,bytes,previous?.digest ?? null,null,true);
+      if (mirror.lookup(this.libraryDir,filePath)?.digest !== mirror.hash(bytes)) throw Error("本机文档回读不一致。");
+    } else if (!fs.existsSync(filePath) || fs.readFileSync(filePath, "utf8") !== content) {
       const temporary = `${filePath}.tmp-${crypto.randomUUID()}`;
       try {
         fs.writeFileSync(temporary, content.endsWith("\n") ? content : `${content}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
@@ -1459,17 +1475,20 @@ ${event.action || "继续关注。"}
         WHERE id = ?
       `).run(JSON.stringify(documents), now, ownerId);
     }
-    const homepageRefresh = ownerType === "project" ? this.refreshProjectHomepageMaterials(ownerId) : undefined;
+    const queued = saved && saved.state !== "synced";
+    if (queued) mirror.kick(this.libraryDir);
+    const homepageRefresh = ownerType === "project" && !queued ? this.refreshProjectHomepageMaterials(ownerId) : undefined;
     return {
       ok: true,
       ...(homepageRefresh ? { homepageRefresh } : {}),
       document: { id, ownerType, ownerId, kind, title, path: filePath, uri: pathToFileURL(filePath).href },
-      ...(["project", "industry"].includes(ownerType) ? { industryOverviews: this.maintainIndustryOverviews() } : {}),
+      ...(!queued && ["project", "industry"].includes(ownerType) ? { industryOverviews: this.maintainIndustryOverviews() } : {}),
       storageReceipt: {
         backend: "local",
         documentUri: pathToFileURL(filePath).href,
-        documentVerified: fs.existsSync(filePath),
-        status: "archived"
+        ...(saved ? { localVerified:true, exportState:saved.state, sha256:saved.digest } : {}),
+        documentVerified: saved ? !queued : fs.existsSync(filePath),
+        status: queued ? "pending" : "archived"
       }
     };
   }
@@ -1541,6 +1560,7 @@ async function main() {
   let repository;
   try {
     repository = new DomiRepository(config);
+    if (resource !== "mirror") require("./local-mirror.cjs").kick(repository.libraryDir);
     let result;
     if (resource === "init") {
       result = { ok: true, ...repository.summary() };
@@ -1549,6 +1569,18 @@ async function main() {
         ok: fs.existsSync(repository.databasePath) && fs.existsSync(repository.libraryDir),
         ...repository.summary()
       };
+    } else if (resource === "mirror" && ["status","flush"].includes(action)) {
+      const mirror = require("./local-mirror.cjs");
+      const root = repository.libraryDir;
+      if (action === "flush") mirror.flush(root,true,content =>
+        require("../skills/todo/scripts/todo-ledger.js").parseLedgerDocument(content).found);
+      result = { ok:true, ...mirror.status(root) };
+    } else if (resource === "document" && action === "read") {
+      const entry = repository.database.prepare("SELECT path FROM documents WHERE id=?").get(flags.id || positional[2]);
+      const mirror = require("./local-mirror.cjs");
+      const row = entry && mirror.lookup(repository.libraryDir,entry.path);
+      if (!row) throw Error("文档尚无本机版本，请读取资料库原件。");
+      result = {ok:true, content:row.content, sha256:row.digest, exportState:row.state};
     } else if (resource === "industry" && action === "refresh") {
       result = repository.refreshIndustryOverviews();
     } else if (resource === "project" && ["list", "search"].includes(action)) {
