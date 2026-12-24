@@ -18,7 +18,7 @@
 
 1. plan 返回 due 列表。工作台在运行时不接手其刷新。只执行本轮到期的事项，逐项开始前才 claim。claimed 为 false 则跳过。所有批次参数原样传递，私有 JSON 不放在插件、版本库或公开目录。成功必须核验后 finish，失败执行对应 fail 并报告。运行中断后依赖租约和原回执恢复，不能强制重放。禁止仅因定时触发就联系他人、发日程或更改授权。
    若 backup 到期，执行 `backup`，仅在用户已开启时生成每日校验快照，验证 verified 或 skipped。失败单独报告，其他独立任务继续。
-2. todo 到期时用 claim todo。按 todo/SKILL.md 更新投资待办，用 token 作为 runId，doc 为待办文件。使用 local-read 和 local-merge，写后用 finish todo <token> 核对本轮回执及哈希。失败用 fail todo <token>。每天本地 09:00 起首次运行，失败有重试上限。
+2. todo 到期时用 claim todo。按 todo/SKILL.md 更新投资待办，用 token 作为 runId，doc 为待办文件。使用 local-read 和 local-merge，写后用 finish todo <token> 核对本轮回执及哈希。失败用 fail todo <token>。每天本地 09:00 起首次运行，失败后按 5 分钟、30 分钟、此后每 2 小时退避，在下一次调度时再试，当天最多 10 次。本机待办验证成功后仅重试文件导出，不重复生成待办。
 3. recordings 到期时按 plaud 设置守卫执行 recordings。已单独开启新录音发现时只读检查清单，首次不提醒，后续数量由 brief 在 Codex 去重。只补下载既有转写，不提交新生成、不上传、不改名、不删除。需人工确认的背景只提醒。
 4. radar 到期时用 claim radar。按 investment-radar/SKILL.md 的 quick_scan 和 references/quick-scan.md 使用返回的时间窗、监控清单、人物索引、启用来源与领域，后端 local。原文和实际发布日期必须验证。把 RADAR_RESULT 的 JSON 对象另加 eventIds 数组（新增和更新事件 ID，零新增更新填空数组）保存为私有文件。finish radar <token> <回执绝对路径> 核验后才推进进度。失败用 fail radar <token>。
 5. sourcing 到期时用 claim sourcing。遵守 sourcing/SKILL.md 和 references/underwater-discovery.md 的关注范围、双库查重及原 autoIntake 授权。以 runId、leaseToken（即 token）、ledgerPath 为本次上下文，用 sourcing-ledger.cjs snapshot 和 merge，不将全量快照拼进提示词。finish sourcing <token> <runId> 验证合并回执，partial 要如实反馈。失败用 fail sourcing <token> <runId>。

@@ -107,6 +107,8 @@ function run(
     const dueBackup = cfg.backup && (!state.backedUp || now - state.backedUp >= 24 * hour);
     const dueRecording = cfg.recordings && (!state.checked || now - state.checked >= hour - 60000);
     if (cmd === "plan") {
+      const mirror = require("../local-mirror.cjs");
+      if (mirror.enabled(c.libraryDir)) mirror.kick(c.libraryDir,true);
       const due = [],
         issues = [];
       if (cfg.unavailable) issues.push("工作台设置暂不可读，沿用独立配置，暂停续办播客。");

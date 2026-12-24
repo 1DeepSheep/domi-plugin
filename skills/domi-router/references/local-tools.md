@@ -25,5 +25,5 @@
 - `duplicates project 记录ID` 或 person。逐个核对同一档案内已登记文件内容，单文件不超过 64 MiB，每次最多读取 512 MiB。仅报告，不删除。存入附件继续用原有 document create 的同内容复用逻辑。
 - `preview project 记录ID` 或 person，核对名称、文档数量与 updated_at。整个档案目录已移动时，用 `relink 类型 记录ID updated_at 新主页绝对路径`，只修复标识相同的主页及目录内原相对路径不变的文档索引。冲突或缺件先暂停。
 - 本人明确要求移出唯一指定档案时，用 `remove 类型 记录ID updated_at`，保留实体材料，保存返回的 restoreKey，告知可恢复。本人要求恢复时执行 `restore 类型 记录ID restoreKey`。禁止批量或永久删除，不能用移出来处理疑似重复项。
-- `backup` 对数据库、待办和独立配置做校验快照，不复制原始附件和其他 Markdown。手动备份保留。可选 `{"backup":true}` 随本机自动化执行，保留最近三次日备份。`recover 备份编号 新目录绝对路径` 校验后导出，不替换当前库。切换前另核对附件、原目录与回读。
+- `backup` 对数据库、待办、本机文档队列和独立配置做校验快照，不复制原始附件和未缓存的 Markdown。手动备份保留。可选 `{"backup":true}` 随本机自动化执行，保留最近三次日备份。`recover 备份编号 新目录绝对路径` 校验后导出，不替换当前库。切换前另核对附件、原目录与回读。
 - `node scripts/standalone.cjs version` 验证 GitHub 正式清单签名。仅经用户要求更新且在空闲时，个人版按 README 默认 Git 安装的用户运行 `node scripts/standalone.cjs update`。只允许快进到签名指定提交。托管版仍由原安装渠道更新。重开对话核对版本及资料库，微信组件按需另外更新。

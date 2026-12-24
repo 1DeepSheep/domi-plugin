@@ -35,6 +35,9 @@ const LOCAL_LIBRARY_DIRECTORIES = Object.freeze([
 ]);
 
 function ensureLocalWorkspace(libraryDir) {
+  const mirror = require("./local-mirror.cjs");
+  const file = path.join(libraryDir, LOCAL_TODO_DOCUMENT_NAME);
+  if (mirror.enabled(libraryDir) && mirror.lookup(libraryDir,file)) return file;
   fs.mkdirSync(libraryDir, { recursive: true });
   const todoDocumentPath = path.join(libraryDir, LOCAL_TODO_DOCUMENT_NAME);
   try {
@@ -99,9 +102,11 @@ function checkEmptyRoot(root) {
 }
 
 function verifyWorkspace({ libraryDir, databasePath }, expectedVersion) {
+  const mirror = require("./local-mirror.cjs");
+  const seeded = mirror.enabled(libraryDir) && mirror.lookup(libraryDir,path.join(libraryDir,LOCAL_TODO_DOCUMENT_NAME));
   if (!path.isAbsolute(libraryDir) || !path.isAbsolute(databasePath)
-      || !stat(databasePath)?.isFile() || !stat(path.join(libraryDir, LOCAL_TODO_DOCUMENT_NAME))?.isFile()
-      || !LOCAL_LIBRARY_DIRECTORIES.every(name => stat(path.join(libraryDir, name))?.isDirectory())) {
+      || !stat(databasePath)?.isFile() || (!seeded && (!stat(path.join(libraryDir, LOCAL_TODO_DOCUMENT_NAME))?.isFile()
+      || !LOCAL_LIBRARY_DIRECTORIES.every(name => stat(path.join(libraryDir, name))?.isDirectory())))) {
     conflict("资料库配置或文件不完整，请核对原工作区和数据库是否可访问。未切换资料库。");
   }
   const db = new DatabaseSync(databasePath, { readOnly: true });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.0.33 — 2026-12-24
+
+- Share a verified local todo ledger and durable Markdown export queue with the desktop client. Preserve both versions on conflict and back up queued documents.
+- Retry missed daily updates after temporary outages. Share a process lock across clients and avoid replaying successful tasks.
+
 ## 7.0.32 — 2026-12-21
 
 - Configure watch domains and sources without a desktop database. Verify a local installation, check signed updates and preserve existing preferences.

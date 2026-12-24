@@ -1,6 +1,6 @@
 # 待办事项账本契约
 
-本地主库中，工作区根目录 `0.待办事项.md` 里 caption 为 `domi-task-board-v1` 的 JSON 代码块，是客户端与技能共享的唯一可写事实源；marker 沿用旧名称以兼容既有数据。只有 `repositoryBackend=legacy_feishu_primary` 时，既有飞书 `1.待办事项`／`1.Task` 才继续作为唯一主账本读写；已完成安全迁移后只能读取旧飞书账本用于核对，不得继续写入。
+本地主库中，工作区根目录 `0.待办事项.md` 里 caption 为 `domi-task-board-v1` 的 JSON 代码块，由客户端与技能通过同一本机 SQLite 账本读写。首次校验导入，之后异步导出，文档与本轮回执在本机一起提交；marker 沿用旧名称以兼容既有数据。只有 `repositoryBackend=legacy_feishu_primary` 时，既有飞书 `1.待办事项`／`1.Task` 才继续作为唯一主账本读写；已完成安全迁移后只能读取旧飞书账本用于核对，不得继续写入。
 
 ## 顶层结构
 
