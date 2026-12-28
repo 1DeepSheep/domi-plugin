@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.0.34 — 2026-12-28
+
+- Review emphasis in all structured meeting notes. Check the selected passages against visible inline underlines, or record why none were selected.
+- Check timestamped PLAUD dialogue against the source before writing. Preserve distinct points, verbatim expressions and follow-up answers. Keep previously archived notes readable.
+
 ## 7.0.33 — 2026-12-24
 
 - Share a verified local todo ledger and durable Markdown export queue with the desktop client. Preserve both versions on conflict and back up queued documents.

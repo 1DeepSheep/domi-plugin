@@ -59,6 +59,7 @@ jobs:
           node scripts/domi-workflow.test.cjs
           node scripts/notes-format.test.cjs
           node scripts/notes-coverage.test.cjs
+          node scripts/notes-emphasis.test.cjs
           node scripts/process-lock.test.cjs
           node --test scripts/sourcing-ledger.test.cjs scripts/sourcing-ledger.integration.test.cjs
           node scripts/asr-notes-skill.test.cjs
