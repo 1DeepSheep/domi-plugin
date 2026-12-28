@@ -535,12 +535,12 @@ function verify(fileId) {
   try {
     const personArchive = record.storageReceipt?.entityType === 'person';
     if (['notes_project', 'reviewed', 'documented', 'managed'].includes(record.stage) && !personArchive) {
-      validateStoredNotesAudit(record);
-      checks.notesAudit = record.notesQuality ? 'passed' : 'legacy-unverified';
+      const audit = validateStoredNotesAudit(record);
+      checks.notesAudit = audit && audit.dialogueStatus !== 'legacy-unverified' ? 'passed' : 'legacy-unverified';
     }
     if (record.stage === 'notes_non_project' || personArchive) {
-      if (record.notesQuality) validateStoredNotesQuality(record);
-      checks.notesAudit = record.notesQuality ? 'passed' : 'legacy-unverified';
+      const audit = record.notesQuality && validateStoredNotesQuality(record);
+      checks.notesAudit = audit && audit.dialogueStatus !== 'legacy-unverified' ? 'passed' : 'legacy-unverified';
     }
     if (personArchive && ['documented', 'managed'].includes(record.stage)) verifyPersonNotesArchive(record);
     if (['reviewed', 'documented', 'managed'].includes(record.stage) && !personArchive) {
@@ -1290,7 +1290,7 @@ function notesAuditAttestationPassed(audit) {
     && audit.modelWorkClaimCount >= 0;
 }
 
-function validateNotesQuality(input, notesPath, transcriptPath) {
+function validateNotesQuality(input, notesPath, transcriptPath, stored = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
       || !path.isAbsolute(input.evidenceIndexPath || '') || !path.isAbsolute(input.qaReceiptPath || '')) {
     throw new Error('notes quality requires notesQuality.evidenceIndexPath and qaReceiptPath; complete source coverage and editorial review before marking notes');
@@ -1306,13 +1306,14 @@ function validateNotesQuality(input, notesPath, transcriptPath) {
       || path.resolve(qa.evidenceIndex?.path || '') !== evidenceIndex.path) {
     throw new Error('notes quality receipt must bind the exact notes and evidence index being marked');
   }
-  evidenceCheck(index, qa, { requireCoverage: true });
+  // Only pre-existing receipts bound to unchanged files may use legacy checks.
+  const report = evidenceCheck(index, qa, { requireCoverage: true, storedReview: stored });
   verifyArtifact(evidenceIndex);
   verifyArtifact(qaReceipt);
   const notesSha256 = sha256File(notesPath);
   if (notesSha256 !== qa.notes.sha256) throw new Error('notes changed during source coverage review');
   return { schema: 'domi.plaud-notes-quality.v1', evidenceIndex, qaReceipt,
-    notesSha256, checkedAt: new Date().toISOString(),
+    notesSha256, dialogueStatus: report.coverage.dialogue, checkedAt: new Date().toISOString(),
     mechanicalChecksPassed: true, semanticReviewRequired: true };
 }
 
@@ -1322,7 +1323,7 @@ function validateStoredNotesQuality(record) {
   verifyArtifact(quality.evidenceIndex);
   verifyArtifact(quality.qaReceipt);
   if (quality.notesSha256 !== sha256File(record.notesPath)) throw new Error('notes changed after source coverage review');
-  return validateNotesQuality({ evidenceIndexPath: quality.evidenceIndex.path, qaReceiptPath: quality.qaReceipt.path }, record.notesPath, record.transcriptPath);
+  return validateNotesQuality({ evidenceIndexPath: quality.evidenceIndex.path, qaReceiptPath: quality.qaReceipt.path }, record.notesPath, record.transcriptPath, true);
 }
 
 function validateStoredNotesAudit(record) {
@@ -1336,7 +1337,7 @@ function validateStoredNotesAudit(record) {
   if (currentHash !== record.notesAudit.notesSha256) {
     throw new Error('audited notes file changed after notesAudit; re-run the fact audit and mark notes_project again');
   }
-  if (record.notesQuality) validateStoredNotesQuality(record);
+  if (record.notesQuality) return validateStoredNotesQuality(record);
 }
 
 function reviewAuditAttestationPassed(audit) {

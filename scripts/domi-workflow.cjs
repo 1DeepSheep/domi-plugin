@@ -323,7 +323,7 @@ function sourceLocator(source, ref) {
   }
 }
 
-function evidenceCheck(index, qa = null, { requireCoverage = false } = {}) {
+function evidenceCheck(index, qa = null, { requireCoverage = false, storedReview = false } = {}) {
   assert(["asr.evidence-index.v1", "domi.research-evidence.v1"].includes(index.schema), "Unknown evidence index schema");
   assert(!requireCoverage || index.schema === "asr.evidence-index.v1", "Strict ASR checking requires asr.evidence-index.v1");
   assert(nonempty(index.workflowRunId) && Array.isArray(index.sources) && index.sources.length, "Evidence sources and run required");
@@ -373,7 +373,7 @@ function evidenceCheck(index, qa = null, { requireCoverage = false } = {}) {
   let coverage;
   if (index.schema === "asr.evidence-index.v1") {
     assert(!requireCoverage || qa, "Strict ASR evidence checking requires the model QA receipt and notes artifact");
-    coverage = checkNotesCoverage(index, { notes: qa?.notes, requireCoverage });
+    coverage = checkNotesCoverage(index, { notes: qa?.notes, requireCoverage, storedReview });
     if (!coverage.ok) throw new NotesCoverageError(`ASR source coverage/notes bindings failed: ${JSON.stringify({ missing: coverage.missing, invalid: coverage.invalid })}`, coverage);
   }
   return { ok: true, schema: index.schema, workflowRunId: index.workflowRunId, sourceCount: sources.size, claimCount: claimIds.size,

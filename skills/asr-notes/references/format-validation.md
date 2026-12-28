@@ -9,6 +9,14 @@ node <plugin-root>/scripts/notes-format.cjs format --input <草稿.md> --output 
 node <plugin-root>/scripts/notes-format.cjs check --input <最终纪要.md> --profile structured-notes --mode A
 ```
 
+在加标记前独立选句，按原格式要求保留正文和加粗结构。把所选句子原样记录在私有 `emphasis.json` 中，例如 `{"quotes":["若测试通过，周五由产品组发布。"]}`。确无重点或用户另有要求时记录 `{"quotes":[],"reason":"实际原因"}`。不得从已加的标签倒推选择。格式化后运行以下命令，并确认渲染后可见下划线，去掉新增标签后原句不变。失败时回查选句和正文。程序只检查标记与选句是否一致，不能替代判断。
+
+```bash
+node "$PLUGIN_ROOT/scripts/notes-emphasis.cjs" "$NOTES_FILE" "$WORK_DIR/emphasis.json"
+```
+
+如已建立证据索引，将同一 JSON 对象放入 `index.emphasis`，以便证据检查再次核对。证据引用必须指向标注后的实际正文。
+
 已确认的非项目讨论使用 `--mode B`；混合旧格式可用 `--mode auto`。程序只调整明确的标题层级、板块分隔线和必要空行，不改写字句、数字、列表、表格或代码块。遇到结构歧义时由模型核对原文，明确主板块与子板块后再执行，不把未知内容强塞进五个投资板块。
 
 `check`还会以`deliveryOk`和可定位的issues检查默认纪要的交付噪音；未通过时返回`DOMI_NOTES_DELIVERY_INVALID`。格式问题可由`format`处理；重复会议主题／时间等字段、全篇口径说明／通用免责、带明确原文标签的定位括号和内部审计／冲突小节须由作者按[通用结构化格式](refinement-and-common-format.md)修订。先把实质事实、真实归因、实际日期、计划／估算及业务条件保留到对应正文，再删除过程内容，不期待格式器自动删字。

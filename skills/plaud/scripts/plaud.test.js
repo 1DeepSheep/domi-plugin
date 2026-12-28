@@ -78,7 +78,7 @@ function makeNotesQuality(fileId, notesPath) {
   fs.writeFileSync(transcriptPath, '团队有三人。\n产品已开始付费试点。\n');
   fs.writeFileSync(notesPath, '#### 交流纪要\n#### 一、团队背景\n- 团队有三人，产品已开始付费试点。\n');
   const source = artifact({ sourceId: 'current', role: 'current_transcript', path: transcriptPath });
-  const index = { schema: 'asr.evidence-index.v1', workflowRunId: fileId, mode: 'A', notesScope: 'current_session',
+  const index = { emphasis: { quotes: [], reason: "Synthetic coverage fixture" }, schema: 'asr.evidence-index.v1', workflowRunId: fileId, mode: 'A', notesScope: 'current_session',
     transcript: source, sources: [source], claims: [{ claimId: 'c1', category: 'product', subject: '示例公司',
       statement: '团队有三人，产品已开始付费试点。', status: 'company_attributed',
       sourceRefs: [{ sourceId: 'current', lines: [1, 3] }],

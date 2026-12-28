@@ -25,7 +25,7 @@ function notesFixture(t) {
   const f = fixture(t), run = "podcast:job-1";
   const transcript = artifact({ role: "transcript", stage: "notes", path: f.write("transcript.txt", "00:00:01 嘉宾：公司仍处于研发阶段。\n00:00:02 我们还没有收入。\n") });
   const notes = artifact({ role: "notes", stage: "notes", path: f.write("notes.md", "#### 访谈纪要\n\n嘉宾表示，公司处于研发阶段，尚无收入。\n") });
-  const index = { schema: "asr.evidence-index.v1", workflowRunId: run, notesScope: "current_session", mode: "B",
+  const index = { emphasis: { quotes: [], reason: "Synthetic coverage fixture" }, schema: "asr.evidence-index.v1", workflowRunId: run, notesScope: "current_session", mode: "B",
     transcript, sources: [{ ...transcript, sourceId: "source-1", role: "current_transcript" }],
     claims: [{ claimId: "claim-1", statement: "公司仍在研发，尚无收入", sourceRefs: [{ sourceId: "source-1", lines: [1, 2], quote: "还没有收入" }],
       notesRefs: [{ lines: [3, 3], quote: "公司处于研发阶段，尚无收入" }] }] };

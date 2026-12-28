@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { TextDecoder } = require("node:util");
+const { checkDialogue } = require("./notes-dialogue.cjs");
 const SCHEMA = "asr.notes-coverage.v1";
 const PARSER_VERSION = "source-intervals-v1";
 const COVERED_ROLES = new Set(["current_transcript", "historical_record", "user_correction"]);
@@ -93,7 +94,7 @@ function visibleNotesLines(text) {
     return line;
   });
 }
-function checkNotesCoverage(index, { notes, requireCoverage = false } = {}) {
+function checkNotesCoverage(index, { notes, requireCoverage = false, storedReview = false } = {}) {
   const report = { ok: false, status: "blocked", coverageVerified: false, notesBindingsVerified: false,
     mechanicalChecksPassed: false, semanticReviewRequired: true, currentFactsVerified: false, missing: [], invalid: [] };
   const invalid = (location, message) => report.invalid.push({ location, message });
@@ -111,6 +112,13 @@ function checkNotesCoverage(index, { notes, requireCoverage = false } = {}) {
     notesText = readArtifact(notes);
     texts = new Map(expected.sources.map(source => [source.sourceId, readArtifact(source)]));
   } catch (error) { invalid("coverage", error.message); return report; }
+  // Prior reviewed notes remain readable. Recheck the selection on new indexes.
+  if (index.emphasis === undefined && requireCoverage && !storedReview) {
+    missing("emphasis", "Review key passages before delivery. Add index.emphasis with exact quotes or an empty list and a reason");
+  } else if (index.emphasis !== undefined) {
+    try { report.underlines = require("./notes-emphasis.cjs").checkEmphasis(notesText, index.emphasis).count; }
+    catch (error) { invalid("emphasis", error.message); }
+  }
   const visible = visibleNotesLines(notesText), noteLines = notesText.split(/\r?\n/);
   const claims = new Map(), sources = new Map(index.sources.map(source => [source.sourceId, source]));
   if (!Array.isArray(index.claims)) { invalid("claims", "Existing claims array required (may be empty only when all source content is explicitly excluded)"); return report; }
@@ -171,8 +179,15 @@ function checkNotesCoverage(index, { notes, requireCoverage = false } = {}) {
   }
   // Unknown references must never count towards source coverage.
   for (const claim of claims.values()) for (const ref of claim.sourceRefs || []) if (!sources.has(ref.sourceId)) invalid(`claims:${claim.claimId}.sourceRefs`, `Unknown source ${ref.sourceId}`);
+  if (!report.invalid.length && !report.missing.length) {
+    const src = expected.sources.find(s => s.role === "current_transcript" && (!index.transcript || s.sha256 === index.transcript.sha256));
+    try {
+      requireValue(src, "Canonical transcript missing");
+      report.dialogue = checkDialogue(index, notes, texts.get(src.sourceId), requireCoverage && !storedReview);
+    } catch (error) { invalid("dialoguePlan", error.message); }
+  }
   report.ok = !report.missing.length && !report.invalid.length;
-  if (report.ok) { report.status = "verified"; report.coverageVerified = true; report.notesBindingsVerified = true; report.mechanicalChecksPassed = true; }
+  if (report.ok) { report.status = report.dialogue === "legacy-unverified" ? report.dialogue : "verified"; report.coverageVerified = true; report.notesBindingsVerified = true; report.mechanicalChecksPassed = true; }
   return report;
 }
 

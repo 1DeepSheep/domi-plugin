@@ -151,7 +151,7 @@ test("verification-only materials cannot silently expand the meeting narrative",
 });
 
 test("long project notes use restrained scan-friendly emphasis and a compact career table", () => {
-  assert.match(commonFormat, /长篇模式A纪要可按编辑规范选3—5条完整句子用`<u>\.\.\.<\/u>`标出/);
+  assert.match(commonFormat, /所有类型.*模式A、模式B.*有重点时.*<u>.*<\/u>/);
   assert.match(editorialStandard, /只保留`姓名 \| 出生年份 \| 当前职位 \| 学历 \| 工作经历`五列/);
   assert.match(editorialStandard, /外部背景数字保留对投资判断有意义的有效位数/);
   assert.doesNotMatch(editorialStandard, /姓名 \| 出生年份 \| 当前职位 \| 学历 \| 历史职级\/岗位 \| 工作经历/);
